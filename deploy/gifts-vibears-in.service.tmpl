@@ -1,0 +1,17 @@
+[Unit]
+Description=Vibears Gifts Next.js Storefront (gifts.vibears.in)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/var/www/gifts-vibears-in
+Environment=NODE_ENV=production
+Environment=PORT=3010
+Environment=HOSTNAME=127.0.0.1
+Environment=PATH=__NODE_DIR__:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=__NODE_DIR__/node /var/www/gifts-vibears-in/node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3010
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

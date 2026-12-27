@@ -1,0 +1,123 @@
+name: Deploy Vibears Gifts
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies & generate Prisma client
+        run: |
+          npm ci
+          npx prisma generate
+
+      - name: Lint & run unit tests
+        run: |
+          npm run lint
+          npm test
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: appleboy/ssh-action@v1.0.3
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          password: ${{ secrets.SERVER_PASSWORD }}
+          envs: GH_TOKEN,GH_REPO
+          script: |
+            set -e
+            APP_DIR="/var/www/gifts-vibears-in"
+            APP_PORT="3010"
+            SERVICE_NAME="gifts-vibears-in"
+            REPO_URL="https://github.com/${GH_REPO}.git"
+            AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+
+            SUDO=""
+            if [ "$(id -u)" -ne 0 ]; then
+              SUDO="sudo"
+            fi
+
+            # Load NVM Node if installed under user home
+            if [ -d "$HOME/.nvm/versions/node" ]; then
+              LATEST_NVM_NODE="$(ls -1 "$HOME/.nvm/versions/node" | sort -V | tail -n1 || true)"
+              if [ -n "$LATEST_NVM_NODE" ]; then
+                export PATH="$HOME/.nvm/versions/node/$LATEST_NVM_NODE/bin:$PATH"
+              fi
+            fi
+
+            echo "Node version: $(node -v)"
+            $SUDO mkdir -p "$APP_DIR/public/uploads"
+            $SUDO chown -R "$(id -un):$(id -gn)" "$APP_DIR"
+            cd "$APP_DIR"
+
+            if [ ! -d ".git" ]; then
+              echo "First-time setup: initializing repository in $APP_DIR..."
+              git init -b main
+              git remote add origin "$REPO_URL"
+            fi
+
+            git -c "http.extraheader=${AUTH_HEADER}" fetch origin main
+            git reset --hard origin/main
+
+            mkdir -p "$APP_DIR/public/uploads"
+            chmod 755 "$APP_DIR/public" "$APP_DIR/public/uploads"
+
+            # Preserve live .env secrets across deploys; seed once on first deploy
+            if [ ! -f "$APP_DIR/.env" ]; then
+              echo "Seeding initial .env from .env.example..."
+              cp .env.example .env
+            fi
+
+            npm ci
+            npx prisma generate
+            npx prisma db push
+            npm run build
+
+            NODE_BIN="$(command -v node)"
+            NODE_DIR="$(dirname "$NODE_BIN")"
+
+            # Update systemd unit pointing directly to Node + Next entrypoint
+            sed "s|__NODE_DIR__|${NODE_DIR}|g" deploy/gifts-vibears-in.service.tmpl | $SUDO tee "/etc/systemd/system/${SERVICE_NAME}.service" >/dev/null
+
+            $SUDO systemctl daemon-reload
+            $SUDO systemctl enable "${SERVICE_NAME}"
+            $SUDO systemctl restart "${SERVICE_NAME}"
+
+            # Setup Nginx reverse proxy once if missing (preserves Certbot SSL config)
+            if [ ! -f "/etc/nginx/sites-available/${SERVICE_NAME}" ]; then
+              echo "Configuring Nginx site for gifts.vibears.in..."
+              $SUDO cp deploy/nginx-gifts-vibears-in.conf "/etc/nginx/sites-available/${SERVICE_NAME}"
+              $SUDO ln -sf "/etc/nginx/sites-available/${SERVICE_NAME}" "/etc/nginx/sites-enabled/${SERVICE_NAME}"
+              $SUDO nginx -t && $SUDO systemctl reload nginx
+            fi
+
+            echo "Waiting for Next.js server health check..."
+            for i in $(seq 1 15); do
+              if curl -sf "http://127.0.0.1:${APP_PORT}/api/health" >/dev/null; then
+                echo "Deploy complete & healthy: https://gifts.vibears.in"
+                exit 0
+              fi
+              sleep 2
+            done
+
+            echo "Health check failed; recent service logs:"
+            $SUDO journalctl -u "${SERVICE_NAME}" -n 40 --no-pager
+            exit 1
