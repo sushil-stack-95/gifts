@@ -1,0 +1,690 @@
+"use client";
+
+import React, { useState } from "react";
+import NextImage from "next/image";
+import { useRouter } from "next/navigation";
+import { motion } from "framer-motion";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Download,
+  Gift,
+  ImagePlus,
+  ShoppingBag,
+  Sparkles,
+  Type,
+  Wand2,
+} from "lucide-react";
+import { CatalogProduct } from "@/components/HomeCatalog";
+import { GIFT_WRAP_PRICE_INR, useCart } from "@/lib/cart-context";
+
+const FONT_OPTIONS = [
+  { label: "Playfair Serif", value: "Georgia, serif" },
+  { label: "Modern Sans", value: "system-ui, -apple-system, sans-serif" },
+  { label: "Typewriter Mono", value: "Courier New, monospace" },
+  { label: "Brush Script", value: "cursive" },
+];
+
+const TEXT_COLORS = [
+  { name: "Charcoal", hex: "#1C1917" },
+  { name: "Terracotta", hex: "#C2410C" },
+  { name: "Snow White", hex: "#FFFFFF" },
+  { name: "Royal Gold", hex: "#B45309" },
+  { name: "Midnight Navy", hex: "#1E3A8A" },
+];
+
+export function GiftCustomizer({ product }: { product: CatalogProduct }) {
+  const router = useRouter();
+  const { addItem } = useCart();
+
+  const [selectedSku, setSelectedSku] = useState(product.variants[0]?.sku || "");
+  const [customName, setCustomName] = useState("Aarav & Diya");
+  const [quote, setQuote] = useState("Handcrafted memories that last forever");
+  const [fontFamily, setFontFamily] = useState(FONT_OPTIONS[0].value);
+  const [textColor, setTextColor] = useState(
+    product.printMethod === "LASER_ENGRAVING" ? "#29180D" : "#1C1917"
+  );
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [photoDims, setPhotoDims] = useState({ width: 0, height: 0 });
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  const [giftWrap, setGiftWrap] = useState(true);
+  const [greetingCardMessage, setGreetingCardMessage] = useState(
+    "Wishing you a joyful celebration filled with warmth!"
+  );
+  const [quantity, setQuantity] = useState(1);
+  const [addedBanner, setAddedBanner] = useState(false);
+
+  const selectedVariant =
+    product.variants.find((v) => v.sku === selectedSku) || product.variants[0];
+
+  const isLaser = product.printMethod === "LASER_ENGRAVING";
+  const isMug = product.printMethod === "SUBLIMATION";
+
+  const minRecommendedW = Math.round(product.printWidthPx * 0.45);
+  const minRecommendedH = Math.round(product.printHeightPx * 0.45);
+  const photoResolutionOk =
+    !photoUrl ||
+    (photoDims.width >= minRecommendedW && photoDims.height >= minRecommendedH);
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadError(null);
+    setUploading(true);
+
+    try {
+      // Read natural image dimensions in browser for 300 DPI readiness check
+      const objectUrl = URL.createObjectURL(file);
+      const dims = await new Promise<{ width: number; height: number }>((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          resolve({ width: img.naturalWidth, height: img.naturalHeight });
+          URL.revokeObjectURL(objectUrl);
+        };
+        img.onerror = () => {
+          resolve({ width: 0, height: 0 });
+          URL.revokeObjectURL(objectUrl);
+        };
+        img.src = objectUrl;
+      });
+      setPhotoDims(dims);
+
+      const form = new FormData();
+      form.append("file", file);
+      form.append("purpose", "customizer");
+
+      const res = await fetch("/api/uploads", { method: "POST", body: form });
+      const data = (await res.json()) as { url?: string; error?: string };
+      if (!res.ok || !data.url) {
+        throw new Error(data.error || "Upload failed");
+      }
+      setPhotoUrl(data.url);
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : "Failed to upload photo");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleExport300Dpi = async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = product.printWidthPx;
+    canvas.height = product.printHeightPx;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    // Background matched to print surface
+    ctx.fillStyle = isLaser ? "#D7B892" : selectedVariant?.colorHex || "#FFFFFF";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    if (photoUrl) {
+      await new Promise<void>((resolve) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => {
+          const boxW = Math.round(canvas.width * 0.52);
+          const boxH = Math.round(canvas.height * 0.52);
+          const x = Math.round((canvas.width - boxW) / 2);
+          const y = Math.round(canvas.height * 0.1);
+          if (isLaser) {
+            ctx.filter = "grayscale(100%) contrast(150%)";
+          }
+          ctx.drawImage(img, x, y, boxW, boxH);
+          ctx.filter = "none";
+          resolve();
+        };
+        img.onerror = () => resolve();
+        img.src = photoUrl;
+      });
+    }
+
+    ctx.fillStyle = textColor;
+    ctx.textAlign = "center";
+    const nameSize = Math.round(canvas.height * 0.085);
+    ctx.font = `bold ${nameSize}px ${fontFamily}`;
+    ctx.fillText(customName || "Your Name", canvas.width / 2, Math.round(canvas.height * 0.74));
+
+    const quoteSize = Math.round(canvas.height * 0.046);
+    ctx.font = `italic ${quoteSize}px ${fontFamily}`;
+    ctx.fillText(quote || "", canvas.width / 2, Math.round(canvas.height * 0.84));
+
+    const dataUrl = canvas.toDataURL("image/png");
+    const link = document.createElement("a");
+    link.download = `${selectedVariant?.sku || product.slug}-300dpi.png`;
+    link.href = dataUrl;
+    link.click();
+  };
+
+  const handleAddToCart = (goToCart: boolean) => {
+    if (!selectedVariant) return;
+    addItem({
+      productSlug: product.slug,
+      productName: product.name,
+      printMethod: product.printMethod,
+      sku: selectedVariant.sku,
+      variantLabel: selectedVariant.label,
+      colorHex: selectedVariant.colorHex,
+      unitPriceInr: selectedVariant.priceInr,
+      quantity,
+      customization: {
+        customName,
+        quote,
+        fontFamily,
+        textColor,
+        photoUrl,
+        photoWidth: photoDims.width,
+        photoHeight: photoDims.height,
+        photoResolutionOk,
+        giftWrap,
+        greetingCardMessage,
+        printReadySpec: `${product.printWidthPx}x${product.printHeightPx}@${product.printDpi}dpi`,
+      },
+    });
+    if (goToCart) {
+      router.push("/cart");
+    } else {
+      setAddedBanner(true);
+      setTimeout(() => setAddedBanner(false), 3000);
+    }
+  };
+
+  const itemUnitTotal =
+    (selectedVariant?.priceInr || product.basePriceInr) +
+    (giftWrap ? GIFT_WRAP_PRICE_INR : 0);
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+      <div className="grid gap-10 lg:grid-cols-12">
+        {/* Left: Canvas / SVG Live Mockup Engine */}
+        <div className="lg:col-span-6 space-y-4">
+          <div className="sticky top-24 rounded-3xl border border-[#E7E0D6] bg-white p-6 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F2ECE3] pb-4">
+              <div>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#C2410C]">
+                  Live Canvas / SVG Mockup Engine
+                </span>
+                <p className="font-mono text-xs text-[#78716C]">
+                  Print Area: {product.printWidthPx}×{product.printHeightPx} px ({product.printDpi} DPI)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleExport300Dpi}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#D6CFC4] bg-[#FAF7F2] px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:border-[#C2410C] cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5 text-[#C2410C]" />
+                Export 300 DPI PNG
+              </button>
+            </div>
+
+            {/* Dynamic Mockup Canvas */}
+            <motion.div
+              layout
+              className="my-6 relative flex min-h-[380px] items-center justify-center rounded-2xl bg-[#FAF7F2] border border-[#EFE9DF] p-6 overflow-hidden"
+            >
+              {isMug ? (
+                <div className="relative flex items-center justify-center">
+                  <svg viewBox="0 0 340 250" className="w-80 h-60 drop-shadow-md">
+                    {/* Mug Handle */}
+                    <path
+                      d="M245 70 C295 70, 295 180, 245 180"
+                      fill="none"
+                      stroke={selectedVariant?.colorHex === "#FFFFFF" ? "#E2D8CA" : selectedVariant?.colorHex || "#E2D8CA"}
+                      strokeWidth="22"
+                      strokeLinecap="round"
+                    />
+                    {/* Mug Body */}
+                    <rect
+                      x="55"
+                      y="38"
+                      width="195"
+                      height="175"
+                      rx="18"
+                      fill={selectedVariant?.colorHex || "#FFFFFF"}
+                      stroke="#D6CFC4"
+                      strokeWidth="2.5"
+                    />
+                    <ellipse
+                      cx="152"
+                      cy="38"
+                      rx="97"
+                      ry="14"
+                      fill="#F5EFE6"
+                      stroke="#D6CFC4"
+                      strokeWidth="2"
+                    />
+                  </svg>
+                  {/* Live Print Safe Zone Overlay */}
+                  <div className="absolute inset-0 flex items-center justify-center pr-12 pt-3">
+                    <div className="w-40 h-32 rounded-lg border border-dashed border-[#C2410C]/60 bg-white/75 backdrop-blur-[1px] p-2.5 flex flex-col items-center justify-center text-center overflow-hidden">
+                      {photoUrl && (
+                        <NextImage
+                          src={photoUrl}
+                          alt="Custom upload preview"
+                          width={56}
+                          height={56}
+                          unoptimized
+                          className="mb-1.5 h-14 w-14 rounded-md object-cover border border-black/10"
+                        />
+                      )}
+                      <p
+                        className="text-sm font-bold leading-tight truncate max-w-full"
+                        style={{ fontFamily, color: textColor }}
+                      >
+                        {customName || "Your Name"}
+                      </p>
+                      <p
+                        className="mt-0.5 text-[10px] leading-tight line-clamp-2"
+                        style={{ fontFamily, color: textColor }}
+                      >
+                        {quote}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ) : isLaser ? (
+                <div
+                  className="relative flex w-80 h-56 flex-col items-center justify-center rounded-2xl border-4 border-[#3E2411] p-6 shadow-inner text-center"
+                  style={{
+                    backgroundColor: selectedVariant?.colorHex || "#5C3A21",
+                    backgroundImage:
+                      "repeating-linear-gradient(12deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 2px, transparent 2px, transparent 10px)",
+                  }}
+                >
+                  <div className="w-full h-full rounded-xl border border-dashed border-amber-200/40 p-4 flex flex-col items-center justify-center">
+                    {photoUrl && (
+                      <NextImage
+                        src={photoUrl}
+                        alt="Engraved upload preview"
+                        width={64}
+                        height={64}
+                        unoptimized
+                        className="mb-2 h-16 w-16 rounded-md object-cover grayscale contrast-150 opacity-85 mix-blend-multiply border border-amber-900/40"
+                      />
+                    )}
+                    <p
+                      className="text-xl font-bold tracking-wide drop-shadow-[0_1px_0_rgba(255,255,255,0.2)]"
+                      style={{ fontFamily, color: "#EBD5B3" }}
+                    >
+                      {customName || "Your Name"}
+                    </p>
+                    <p
+                      className="mt-1 text-xs italic opacity-90"
+                      style={{ fontFamily, color: "#EBD5B3" }}
+                    >
+                      {quote}
+                    </p>
+                    <span className="mt-2 font-mono text-[10px] uppercase tracking-widest text-amber-200/70">
+                      Monochrome Laser Simulation
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                /* Apparel DTG & Embroidery Live Silhouette */
+                <div className="relative flex items-center justify-center">
+                  <svg viewBox="0 0 320 290" className="w-76 h-72 drop-shadow-md">
+                    <path
+                      d="M95 36 L130 22 Q160 40 190 22 L225 36 L282 78 L255 120 L225 100 L225 262 L95 262 L95 100 L65 120 L38 78 Z"
+                      fill={selectedVariant?.colorHex || "#111827"}
+                      stroke="#D6CFC4"
+                      strokeWidth="2.5"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  <div className="absolute inset-0 flex items-center justify-center pt-4">
+                    <div className="w-32 h-36 rounded-lg border border-dashed border-[#C2410C]/80 bg-white/10 backdrop-blur-[1px] p-2 flex flex-col items-center justify-center text-center overflow-hidden">
+                      {photoUrl && (
+                        <NextImage
+                          src={photoUrl}
+                          alt="Apparel print preview"
+                          width={64}
+                          height={64}
+                          unoptimized
+                          className="mb-1.5 h-16 w-16 rounded object-cover border border-white/25"
+                        />
+                      )}
+                      <p
+                        className="text-xs font-bold leading-tight truncate max-w-full"
+                        style={{ fontFamily, color: textColor }}
+                      >
+                        {customName || "Your Name"}
+                      </p>
+                      <p
+                        className="mt-0.5 text-[10px] leading-tight line-clamp-2"
+                        style={{ fontFamily, color: textColor }}
+                      >
+                        {quote}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </motion.div>
+
+            {/* Production & Packaging Specs */}
+            <div className="rounded-2xl bg-[#FAF7F2] p-4 text-xs text-[#57534E] space-y-1.5 border border-[#EFE9DF]">
+              <p className="font-semibold text-[#1C1917] flex items-center gap-1.5">
+                <Sparkles className="h-3.5 w-3.5 text-[#C2410C]" />
+                {product.materialSpec}
+              </p>
+              <p className="flex items-center gap-1.5">
+                <Gift className="h-3.5 w-3.5 text-[#C2410C]" />
+                {product.packagingSpec}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Right: Configuration & Customizer Controls */}
+        <div className="lg:col-span-6 space-y-6">
+          <div>
+            <span className="rounded-full bg-[#F5EFE6] px-3 py-1 text-xs font-semibold text-[#9A3412]">
+              {product.category}
+            </span>
+            <h1 className="mt-3 font-serif text-3xl font-bold text-[#1C1917]">{product.name}</h1>
+            <p className="mt-2 text-sm leading-relaxed text-[#57534E]">{product.description}</p>
+            <div className="mt-4 flex items-baseline gap-3">
+              <span className="font-serif text-3xl font-bold text-[#1C1917]">
+                ₹{selectedVariant?.priceInr || product.basePriceInr}
+              </span>
+              {selectedVariant && (
+                <span className="font-mono text-xs text-[#78716C] bg-[#F3EDE3] px-2.5 py-1 rounded-md">
+                  SKU: {selectedVariant.sku}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* Variant Selector */}
+          <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 space-y-3">
+            <label className="block text-xs font-semibold uppercase tracking-wider text-[#44403C]">
+              1. Select Size & Finish
+            </label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {product.variants.map((variant) => {
+                const active = variant.sku === selectedVariant?.sku;
+                return (
+                  <button
+                    key={variant.sku}
+                    type="button"
+                    disabled={!variant.inStock}
+                    onClick={() => setSelectedSku(variant.sku)}
+                    className={`flex items-center justify-between rounded-xl border p-3 text-left text-xs transition-all cursor-pointer ${
+                      active
+                        ? "border-[#C2410C] bg-[#FFF7ED] ring-1 ring-[#C2410C]"
+                        : "border-[#E7E0D6] bg-white hover:border-[#C2410C]/60"
+                    } ${!variant.inStock ? "opacity-50 cursor-not-allowed" : ""}`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <span
+                        className="h-5 w-5 rounded-full border border-black/20 shrink-0"
+                        style={{ backgroundColor: variant.colorHex }}
+                      />
+                      <span className="font-semibold text-[#1C1917]">{variant.label}</span>
+                    </span>
+                    <span className="font-mono font-semibold text-[#44403C]">
+                      ₹{variant.priceInr}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Text, Font & Color Controls */}
+          <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 space-y-4">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#44403C]">
+              <Type className="h-4 w-4 text-[#C2410C]" />
+              2. Personalize Name, Quote & Typography
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-medium text-[#57534E] mb-1">
+                  Custom Name / Title
+                </label>
+                <input
+                  type="text"
+                  maxLength={40}
+                  value={customName}
+                  onChange={(e) => setCustomName(e.target.value)}
+                  placeholder="Enter name or monogram"
+                  className="w-full rounded-xl border border-[#D6CFC4] px-3.5 py-2.5 text-sm focus:border-[#C2410C] focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#57534E] mb-1">
+                  Font Selector
+                </label>
+                <select
+                  value={fontFamily}
+                  onChange={(e) => setFontFamily(e.target.value)}
+                  className="w-full rounded-xl border border-[#D6CFC4] bg-white px-3.5 py-2.5 text-sm focus:border-[#C2410C] focus:outline-none"
+                >
+                  {FONT_OPTIONS.map((f) => (
+                    <option key={f.label} value={f.value}>
+                      {f.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-[#57534E] mb-1">
+                Custom Quote or Date
+              </label>
+              <input
+                type="text"
+                maxLength={100}
+                value={quote}
+                onChange={(e) => setQuote(e.target.value)}
+                placeholder="Add a heartfelt quote or milestone date"
+                className="w-full rounded-xl border border-[#D6CFC4] px-3.5 py-2.5 text-sm focus:border-[#C2410C] focus:outline-none"
+              />
+            </div>
+
+            {!isLaser && (
+              <div>
+                <span className="block text-xs font-medium text-[#57534E] mb-2">
+                  Ink / Text Color
+                </span>
+                <div className="flex flex-wrap gap-2.5">
+                  {TEXT_COLORS.map((c) => (
+                    <button
+                      key={c.name}
+                      type="button"
+                      onClick={() => setTextColor(c.hex)}
+                      title={c.name}
+                      className={`h-8 w-8 rounded-full border-2 transition-transform cursor-pointer ${
+                        textColor === c.hex
+                          ? "border-[#C2410C] scale-110"
+                          : "border-[#D6CFC4]"
+                      }`}
+                      style={{ backgroundColor: c.hex }}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Photo Upload + 300 DPI Validator */}
+          <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#44403C]">
+                <ImagePlus className="h-4 w-4 text-[#C2410C]" />
+                3. Upload Custom Photo (Optional)
+              </span>
+              {photoUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPhotoUrl(null);
+                    setPhotoDims({ width: 0, height: 0 });
+                  }}
+                  className="text-xs font-medium text-[#C2410C] hover:underline cursor-pointer"
+                >
+                  Remove photo
+                </button>
+              )}
+            </div>
+
+            <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#CBBFA8] bg-[#FAF7F2] px-4 py-5 text-center hover:border-[#C2410C] transition-colors">
+              <Wand2 className="h-5 w-5 text-[#C2410C]" />
+              <span className="mt-1.5 text-xs font-semibold text-[#1C1917]">
+                {uploading ? "Uploading & verifying resolution..." : "Click to upload PNG, JPG, WEBP, or SVG"}
+              </span>
+              <span className="mt-0.5 text-[11px] text-[#78716C]">
+                Recommended ≥ {minRecommendedW}×{minRecommendedH} px for crisp {product.printDpi} DPI print
+              </span>
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                onChange={handlePhotoUpload}
+                className="hidden"
+              />
+            </label>
+
+            {uploadError && (
+              <p className="text-xs font-medium text-red-600">{uploadError}</p>
+            )}
+
+            {photoUrl && (
+              <div
+                className={`flex items-start gap-2 rounded-xl p-3 text-xs ${
+                  photoResolutionOk
+                    ? "bg-[#ECFDF5] text-[#065F46]"
+                    : "bg-[#FFFBEB] text-[#92400E]"
+                }`}
+              >
+                {photoResolutionOk ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+                ) : (
+                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                )}
+                <div>
+                  <p className="font-semibold">
+                    {photoResolutionOk
+                      ? `Print-Ready Resolution (${photoDims.width}×${photoDims.height} px)`
+                      : `Low-Resolution Photo (${photoDims.width}×${photoDims.height} px)`}
+                  </p>
+                  {!photoResolutionOk && (
+                    <p className="mt-0.5">
+                      For 300 DPI Design Verification, upload an image at least {minRecommendedW}×
+                      {minRecommendedH} px to avoid print softness.
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Gift Wrapping & Greeting Card */}
+          <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <label className="flex items-center gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={giftWrap}
+                  onChange={(e) => setGiftWrap(e.target.checked)}
+                  className="h-4 w-4 accent-[#C2410C]"
+                />
+                <span className="text-sm font-semibold text-[#1C1917]">
+                  Add Premium Gift Wrapping (+₹{GIFT_WRAP_PRICE_INR}/item)
+                </span>
+              </label>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#57534E] mb-1">
+                Custom Greeting-Card Message Box
+              </label>
+              <textarea
+                rows={2}
+                maxLength={220}
+                value={greetingCardMessage}
+                onChange={(e) => setGreetingCardMessage(e.target.value)}
+                placeholder="Write a personal note printed inside the greeting card..."
+                className="w-full rounded-xl border border-[#D6CFC4] px-3.5 py-2 text-sm focus:border-[#C2410C] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Quantity & Actions */}
+          <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#44403C]">
+                  Quantity
+                </span>
+                <div className="inline-flex items-center rounded-full border border-[#D6CFC4]">
+                  <button
+                    type="button"
+                    onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+                    className="px-3 py-1.5 text-sm font-bold hover:text-[#C2410C] cursor-pointer"
+                  >
+                    −
+                  </button>
+                  <input
+                    type="number"
+                    min={1}
+                    max={500}
+                    value={quantity}
+                    onChange={(e) => setQuantity(Math.max(1, Number(e.target.value) || 1))}
+                    className="w-12 text-center text-sm font-semibold focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setQuantity((q) => Math.min(500, q + 1))}
+                    className="px-3 py-1.5 text-sm font-bold hover:text-[#C2410C] cursor-pointer"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+              <div className="text-right">
+                <span className="block text-[11px] text-[#78716C]">Line Total</span>
+                <span className="font-serif text-2xl font-bold text-[#1C1917]">
+                  ₹{itemUnitTotal * quantity}
+                </span>
+              </div>
+            </div>
+
+            {quantity > 25 && (
+              <div className="rounded-xl bg-[#FFFBEB] border border-[#FDE68A] p-3 text-xs text-[#92400E]">
+                Orders over 25 pieces trigger corporate bulk review (Merch Factory `422
+                BULK_ORDER_NEEDS_REVIEW` protection) and will be queued without charging upfront.
+              </div>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => handleAddToCart(false)}
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-[#1C1917] bg-white px-5 py-3 text-sm font-semibold text-[#1C1917] hover:bg-[#FAF7F2] transition-colors cursor-pointer"
+              >
+                <ShoppingBag className="h-4 w-4" />
+                Add to Cart
+              </button>
+              <button
+                type="button"
+                onClick={() => handleAddToCart(true)}
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#C2410C] px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#9A3412] transition-colors cursor-pointer"
+              >
+                Customize & Checkout →
+              </button>
+            </div>
+
+            {addedBanner && (
+              <p className="text-center text-xs font-semibold text-[#047857]">
+                Added to cart! Continue customizing or proceed to Cart.
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
