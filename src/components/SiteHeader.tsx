@@ -54,7 +54,7 @@ export function SiteHeader() {
 
         <div className="flex items-center gap-3">
           <Link
-            href="/gifts/sublimation-memory-mug-11oz"
+            href="/catalog"
             className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#9A3412] transition-colors"
           >
             <Sparkles className="h-3.5 w-3.5" />

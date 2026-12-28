@@ -1,10 +1,17 @@
 import type { MetadataRoute } from "next";
-import { SEED_PRODUCTS } from "@/lib/catalog-data";
+import { prisma } from "@/lib/prisma";
+import { ensureCatalogSeeded } from "@/lib/catalog-sync";
 import { GIFT_GUIDES, OCCASION_PAGES, getSiteUrl } from "@/lib/seo-data";
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const siteUrl = getSiteUrl();
-  const lastModified = new Date("2026-12-27");
+  const lastModified = new Date("2026-12-28");
+
+  await ensureCatalogSeeded();
+  const activeProducts = await prisma.product.findMany({
+    where: { active: true },
+    select: { slug: true, updatedAt: true },
+  });
 
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: `${siteUrl}/`, lastModified, changeFrequency: "daily", priority: 1.0 },
@@ -39,9 +46,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.85,
   }));
 
-  const productRoutes: MetadataRoute.Sitemap = SEED_PRODUCTS.map((p) => ({
+  const productRoutes: MetadataRoute.Sitemap = activeProducts.map((p) => ({
     url: `${siteUrl}/gifts/${p.slug}`,
-    lastModified,
+    lastModified: p.updatedAt,
     changeFrequency: "weekly",
     priority: 0.9,
   }));

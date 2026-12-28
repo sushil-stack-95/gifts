@@ -22,21 +22,21 @@ const PRINT_SPECS = [
     spec: "2400×1050 px @ 300 DPI",
     details:
       "Full-wrap heat-infused dye sublimation on AAA-grade ceramic mugs. Microwave-safe, vivid edge-to-edge reproduction without peeling or cracking.",
-    href: "/gifts/sublimation-memory-mug-11oz",
+    href: "/catalog",
   },
   {
     title: "DTG & Embroidery (100% Cotton Apparel)",
     spec: "3000×3600 px @ 300 DPI",
     details:
       "Water-based industrial DTG inks and crisp chest monogramming on breathable 180 GSM tees and 320 GSM French terry 100% cotton hoodies.",
-    href: "/gifts/couple-illustrated-cotton-tee",
+    href: "/occasions/couple",
   },
   {
     title: "Precision Laser Engraving (Wood & Metal)",
     spec: "Up to 1800×1200 px @ 300 DPI",
     details:
       "Monochrome vector and high-contrast etching on seasoned walnut plaques and brushed brass keychains for permanent tactile grain depth.",
-    href: "/gifts/laser-engraved-walnut-plaque",
+    href: "/occasions/festival",
   },
 ];
 

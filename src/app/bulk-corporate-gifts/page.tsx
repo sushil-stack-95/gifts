@@ -48,10 +48,10 @@ export default function BulkCorporateGiftsPage() {
             <ArrowRight className="h-4 w-4" />
           </Link>
           <Link
-            href="/gifts/corporate-embroidered-hoodie"
+            href="/catalog"
             className="inline-flex items-center gap-2 rounded-full border border-[#D6CFC4] bg-white px-6 py-3 text-xs font-semibold text-[#1C1917] hover:border-[#C2410C]"
           >
-            Customize Executive Hoodie
+            Open Gift Customizer
           </Link>
         </div>
       </header>

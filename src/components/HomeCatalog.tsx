@@ -98,6 +98,8 @@ export function HomeCatalog({ products }: { products: CatalogProduct[] }) {
   const [orderRefInput, setOrderRefInput] = useState("");
   const router = useRouter();
 
+  const primaryGiftHref = products[0] ? `/gifts/${products[0].slug}` : "/catalog";
+
   const filtered =
     selectedCategory === "ALL"
       ? products
@@ -135,7 +137,7 @@ export function HomeCatalog({ products }: { products: CatalogProduct[] }) {
             </p>
             <div className="flex flex-wrap items-center gap-4 pt-2">
               <Link
-                href="/gifts/sublimation-memory-mug-11oz"
+                href={primaryGiftHref}
                 className="inline-flex items-center gap-2 rounded-full bg-[#C2410C] px-7 py-3.5 text-sm font-semibold text-white shadow-md hover:bg-[#9A3412] transition-all hover:-translate-y-0.5"
               >
                 Customize Now
@@ -255,7 +257,7 @@ export function HomeCatalog({ products }: { products: CatalogProduct[] }) {
               <div className="flex items-center justify-between text-xs text-[#57534E]">
                 <span>Includes custom greeting card + gift box option</span>
                 <Link
-                  href="/gifts/sublimation-memory-mug-11oz"
+                  href={primaryGiftHref}
                   className="font-semibold text-[#C2410C] hover:underline"
                 >
                   Open Studio →
@@ -299,6 +301,14 @@ export function HomeCatalog({ products }: { products: CatalogProduct[] }) {
           </div>
         </div>
 
+        {filtered.length === 0 ? (
+          <div className="mt-8 rounded-2xl border border-[#E7E0D6] bg-white p-10 text-center text-sm text-[#57534E]">
+            No products listed under this occasion yet.{" "}
+            <Link href="/catalog" className="font-semibold text-[#C2410C] hover:underline">
+              View all custom gifts →
+            </Link>
+          </div>
+        ) : (
         <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((product, index) => (
             <motion.article
@@ -368,6 +378,7 @@ export function HomeCatalog({ products }: { products: CatalogProduct[] }) {
             </motion.article>
           ))}
         </div>
+        )}
       </section>
 
       {/* Production & 3-Point QC Workflow */}

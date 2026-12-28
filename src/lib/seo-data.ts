@@ -188,7 +188,7 @@ export const GIFT_GUIDES: GiftGuideArticle[] = [
         body: "Bubble-wrap cushioning paired with a branded gift box and a custom greeting-card message ensures the gift arrives safely across Indian pin codes and feels ready to unbox immediately.",
       },
     ],
-    ctaSlug: "/gifts/sublimation-memory-mug-11oz",
+    ctaSlug: "/occasions/birthday",
     ctaLabel: "Customize a Birthday Mug",
   },
   {
