@@ -9,6 +9,7 @@ import {
   createMfOrder,
   fetchAllMfProducts,
   MF_MAX_BODY_BYTES,
+  normalizeMfCourierResponse,
   selectCourierFromQuotes,
 } from "@/lib/merchfactory/client";
 import { MerchFactoryError } from "@/lib/merchfactory/types";
@@ -245,5 +246,28 @@ describe("Merch Factory Client Limits, Pagination & Error Mapping", () => {
     );
     expect(retryRes.id).toBe("mf_retry_ok");
     expect(rateLimitThenOkFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("normalizes live Merch Factory courier responses regardless of array key or negative rating", () => {
+    const raw = {
+      city: "Mumbai",
+      state: "Maharashtra",
+      rates: [
+        { name: "Xpressbees Surface", price: 66.16, etd_days: 4, rating: -0.83 },
+        { courier_name: "Blue Dart Air", price_inr: 105.56, estimated_days: 2, rating: 4.17 },
+      ],
+    };
+
+    const normalized = normalizeMfCourierResponse(raw, "400001", "prepaid");
+    expect(normalized.city).toBe("Mumbai");
+    expect(normalized.state).toBe("Maharashtra");
+    expect(normalized.couriers).toHaveLength(2);
+    expect(normalized.couriers[0]).toMatchObject({
+      courier_name: "Xpressbees Surface",
+      price_inr: 66,
+      estimated_days: 4,
+      rating: 0,
+    });
+    expect(normalized.couriers[1].courier_name).toBe("Blue Dart Air");
   });
 });

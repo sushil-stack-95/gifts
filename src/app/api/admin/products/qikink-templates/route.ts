@@ -93,6 +93,21 @@ const QIKINK_TEMPLATES: QikinkStarterTemplate[] = [
     printWidthPx: 3000,
     printHeightPx: 3600,
   },
+  {
+    id: "qk_mug_festive_enamel",
+    name: "Festive Heritage Enamel Gift Mug",
+    category: "FESTIVAL",
+    printMethod: "SUBLIMATION",
+    description:
+      "Lightweight rimmed enamel keepsake mug personalized with festive wishes, names, and photos at 300 DPI.",
+    costPriceInr: 175,
+    defaultSku: "QK-MUG-FEST-ENAMEL",
+    size: "11oz",
+    colorName: "Classic Cream",
+    colorHex: "#FAF5EE",
+    printWidthPx: 2400,
+    printHeightPx: 1050,
+  },
 ];
 
 function slugify(value: string): string {

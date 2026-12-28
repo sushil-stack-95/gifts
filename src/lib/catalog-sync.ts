@@ -5,9 +5,18 @@ import { SEED_PRODUCTS } from "@/lib/catalog-data";
 let cleanupPromise: Promise<{ removed: number; archived: number }> | null = null;
 let cleanedOnce = false;
 
+function scrubSupplierLeakage(text: string): string {
+  return text
+    .replace(/^Qikink\s+/i, "")
+    .replace(/\bQikink POD\s*•\s*/gi, "")
+    .replace(/\s*\(~?₹\d+[^)]*\)/g, "")
+    .replace(/\bQikink\b/gi, "Vibears Studio")
+    .trim();
+}
+
 /**
- * Ensures dummy prototype seed products are removed from the live catalog
- * (preserving any with historical orders by marking active=false).
+ * Removes dummy prototype seed products and scrubs any supplier/wholesale-cost
+ * strings from public-facing product fields.
  */
 export async function ensureCatalogSeeded() {
   if (cleanedOnce) {
@@ -43,6 +52,31 @@ export async function ensureCatalogSeeded() {
           } else {
             await prisma.product.delete({ where: { id: prod.id } });
             removed++;
+          }
+        }
+
+        // Clean up any leaked supplier/wholesale cost copy on live public products
+        const allProducts = await prisma.product.findMany();
+        for (const p of allProducts) {
+          const nextName = scrubSupplierLeakage(p.name);
+          const nextTagline = scrubSupplierLeakage(p.tagline);
+          const nextDesc = scrubSupplierLeakage(p.description);
+          const nextMat = scrubSupplierLeakage(p.materialSpec);
+          if (
+            nextName !== p.name ||
+            nextTagline !== p.tagline ||
+            nextDesc !== p.description ||
+            nextMat !== p.materialSpec
+          ) {
+            await prisma.product.update({
+              where: { id: p.id },
+              data: {
+                name: nextName,
+                tagline: nextTagline,
+                description: nextDesc,
+                materialSpec: nextMat,
+              },
+            });
           }
         }
 

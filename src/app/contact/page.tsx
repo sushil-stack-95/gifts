@@ -43,7 +43,7 @@ export default function ContactPage() {
           <p className="text-xs text-[#57534E]">
             Already have an order reference? Track AWB status or upload transit damage photos.
           </p>
-          <Link href="/#track" className="inline-block text-xs font-semibold text-[#C2410C] hover:underline">
+          <Link href="/track" className="inline-block text-xs font-semibold text-[#C2410C] hover:underline">
             Go to Order Lookup →
           </Link>
         </div>

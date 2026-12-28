@@ -86,7 +86,7 @@ export function SiteFooter() {
           </div>
         </div>
         <div className="mt-8 border-t border-[#DFD6C9] pt-6 text-xs text-[#78716C] flex flex-col sm:flex-row justify-between gap-2">
-          <span>Merch Factory v1 REST API • Idempotent order_ref &amp; HMAC-SHA256 Webhooks</span>
+          <span>300 DPI Quality Verified • Encrypted Checkout • Pan-India Tracking</span>
           <span>Vibears Gifts • gifts.vibears.in</span>
         </div>
       </div>

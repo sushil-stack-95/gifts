@@ -63,16 +63,77 @@ const OCCASION_PRESETS = [
   },
 ];
 
+function isDarkColor(hex: string): boolean {
+  const clean = hex.replace("#", "");
+  if (clean.length !== 6) return false;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance < 0.45;
+}
+
+function getCategoryDefaults(category: string, name: string) {
+  const lower = name.toLowerCase();
+  if (lower.includes("kids")) {
+    return {
+      name: "Little Explorer",
+      quote: "Dream Big • Shine Bright",
+      card: "Sending big smiles and joyful wishes on your special day!",
+    };
+  }
+  switch (category) {
+    case "CORPORATE":
+      return {
+        name: "Welcome to the Team",
+        quote: "Built with pride • Est. 2026",
+        card: "Thrilled to have you onboard—wishing you great milestones ahead!",
+      };
+    case "FESTIVAL":
+      return {
+        name: "Shubh Deepavali",
+        quote: "Light, warmth & prosperity",
+        card: "Sending warm festive wishes to you and your entire family!",
+      };
+    case "COUPLE":
+      return {
+        name: "Aarav & Diya",
+        quote: "Forever Begins Today",
+        card: "Wishing you both endless memories and love!",
+      };
+    default:
+      return {
+        name: "Happy Birthday!",
+        quote: "Handcrafted memories that last forever",
+        card: "Wishing you a joyful celebration filled with warmth!",
+      };
+  }
+}
+
 export function GiftCustomizer({ product }: { product: CatalogProduct }) {
   const router = useRouter();
   const { addItem } = useCart();
 
-  const [selectedSku, setSelectedSku] = useState(product.variants[0]?.sku || "");
-  const [customName, setCustomName] = useState("Aarav & Diya");
-  const [quote, setQuote] = useState("Handcrafted memories that last forever");
+  const initialVariant = product.variants[0];
+  const initialDefaults = getCategoryDefaults(product.category, product.name);
+  const isLaser = product.printMethod === "LASER_ENGRAVING";
+  const isMug = product.printMethod === "SUBLIMATION";
+  const isHoodie = product.name.toLowerCase().includes("hoodie");
+  const isInnerColorMug =
+    isMug &&
+    (product.name.toLowerCase().includes("inner") ||
+      product.name.toLowerCase().includes("accent"));
+
+  const [selectedSku, setSelectedSku] = useState(initialVariant?.sku || "");
+  const [customName, setCustomName] = useState(initialDefaults.name);
+  const [quote, setQuote] = useState(initialDefaults.quote);
   const [fontFamily, setFontFamily] = useState(FONT_OPTIONS[0].value);
   const [textColor, setTextColor] = useState(
-    product.printMethod === "LASER_ENGRAVING" ? "#29180D" : "#1C1917"
+    isLaser
+      ? "#29180D"
+      : !isMug && initialVariant && isDarkColor(initialVariant.colorHex)
+        ? "#FFFFFF"
+        : "#1C1917"
   );
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [photoDims, setPhotoDims] = useState({ width: 0, height: 0 });
@@ -82,9 +143,7 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   const [giftWrap, setGiftWrap] = useState(true);
-  const [greetingCardMessage, setGreetingCardMessage] = useState(
-    "Wishing you a joyful celebration filled with warmth!"
-  );
+  const [greetingCardMessage, setGreetingCardMessage] = useState(initialDefaults.card);
   const [quantity, setQuantity] = useState(1);
   const [savingToCart, setSavingToCart] = useState(false);
   const [addedBanner, setAddedBanner] = useState(false);
@@ -97,9 +156,6 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
 
   const selectedVariant =
     product.variants.find((v) => v.sku === selectedSku) || product.variants[0];
-
-  const isLaser = product.printMethod === "LASER_ENGRAVING";
-  const isMug = product.printMethod === "SUBLIMATION";
 
   const minRecommendedW = Math.round(product.printWidthPx * 0.45);
   const minRecommendedH = Math.round(product.printHeightPx * 0.45);
@@ -291,6 +347,7 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
       productSlug: product.slug,
       productName: product.name,
       printMethod: product.printMethod,
+      supplier: product.supplier || "MERCH_FACTORY",
       sku: selectedVariant.sku,
       variantLabel: selectedVariant.label,
       colorHex: selectedVariant.colorHex,
@@ -360,7 +417,13 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
                     <path
                       d="M245 70 C295 70, 295 180, 245 180"
                       fill="none"
-                      stroke={selectedVariant?.colorHex === "#FFFFFF" ? "#E2D8CA" : selectedVariant?.colorHex || "#E2D8CA"}
+                      stroke={
+                        isInnerColorMug
+                          ? selectedVariant?.colorHex || "#B91C1C"
+                          : selectedVariant?.colorHex === "#FFFFFF"
+                            ? "#E2D8CA"
+                            : selectedVariant?.colorHex || "#E2D8CA"
+                      }
                       strokeWidth="22"
                       strokeLinecap="round"
                     />
@@ -370,7 +433,7 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
                       width="195"
                       height="175"
                       rx="18"
-                      fill={selectedVariant?.colorHex || "#FFFFFF"}
+                      fill={isInnerColorMug ? "#FFFFFF" : selectedVariant?.colorHex || "#FFFFFF"}
                       stroke="#D6CFC4"
                       strokeWidth="2.5"
                     />
@@ -379,7 +442,7 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
                       cy="38"
                       rx="97"
                       ry="14"
-                      fill="#F5EFE6"
+                      fill={isInnerColorMug ? selectedVariant?.colorHex || "#B91C1C" : "#F5EFE6"}
                       stroke="#D6CFC4"
                       strokeWidth="2"
                     />
@@ -452,6 +515,63 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
                     <span className="mt-2 font-mono text-[10px] uppercase tracking-widest text-amber-200/70">
                       Monochrome Laser Simulation
                     </span>
+                  </div>
+                </div>
+              ) : isHoodie ? (
+                <div className="relative flex items-center justify-center">
+                  <svg viewBox="0 0 320 310" className="w-76 h-76 drop-shadow-md">
+                    {/* Hood */}
+                    <path
+                      d="M112 42 Q160 8 208 42 L195 62 Q160 44 125 62 Z"
+                      fill={selectedVariant?.colorHex || "#1E293B"}
+                      stroke="#D6CFC4"
+                      strokeWidth="2.5"
+                    />
+                    {/* Hoodie Body + Long Sleeves */}
+                    <path
+                      d="M95 54 L125 46 Q160 66 195 46 L225 54 L292 175 L258 192 L225 112 L225 276 L95 276 L95 112 L62 192 L28 175 Z"
+                      fill={selectedVariant?.colorHex || "#1E293B"}
+                      stroke="#D6CFC4"
+                      strokeWidth="2.5"
+                      strokeLinejoin="round"
+                    />
+                    {/* Kangaroo Pocket */}
+                    <path
+                      d="M116 218 L204 218 L214 260 L106 260 Z"
+                      fill="none"
+                      stroke="#D6CFC4"
+                      strokeOpacity="0.45"
+                      strokeWidth="2"
+                    />
+                  </svg>
+                  <div className="absolute inset-0 flex items-center justify-center pb-8">
+                    <div className="w-32 h-36 rounded-lg border border-dashed border-[#C2410C]/80 bg-white/10 backdrop-blur-[1px] p-2 flex flex-col items-center justify-center text-center overflow-hidden">
+                      {photoUrl && (
+                        <div className={`mb-1.5 h-16 w-16 overflow-hidden border border-white/25 ${cropClass}`}>
+                          <NextImage
+                            src={photoUrl}
+                            alt="Hoodie print preview"
+                            width={64}
+                            height={64}
+                            unoptimized
+                            className="h-full w-full object-cover transition-transform"
+                            style={{ transform: `scale(${photoZoom})` }}
+                          />
+                        </div>
+                      )}
+                      <p
+                        className="text-xs font-bold leading-tight truncate max-w-full"
+                        style={{ fontFamily, color: textColor }}
+                      >
+                        {customName || "Your Name"}
+                      </p>
+                      <p
+                        className="mt-0.5 text-[10px] leading-tight line-clamp-2"
+                        style={{ fontFamily, color: textColor }}
+                      >
+                        {quote}
+                      </p>
+                    </div>
                   </div>
                 </div>
               ) : (
@@ -580,7 +700,12 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
                     key={variant.sku}
                     type="button"
                     disabled={!variant.inStock}
-                    onClick={() => setSelectedSku(variant.sku)}
+                    onClick={() => {
+                      setSelectedSku(variant.sku);
+                      if (!isMug && !isLaser && (textColor === "#1C1917" || textColor === "#FFFFFF")) {
+                        setTextColor(isDarkColor(variant.colorHex) ? "#FFFFFF" : "#1C1917");
+                      }
+                    }}
                     className={`flex items-center justify-between rounded-xl border p-3 text-left text-xs transition-all cursor-pointer ${
                       active
                         ? "border-[#C2410C] bg-[#FFF7ED] ring-1 ring-[#C2410C]"
@@ -794,7 +919,64 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
                 >
                   {photoResolutionOk ? (
                     <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
-                  ) : (
+                  ) : isHoodie ? (
+                <div className="relative flex items-center justify-center">
+                  <svg viewBox="0 0 320 310" className="w-76 h-76 drop-shadow-md">
+                    {/* Hood */}
+                    <path
+                      d="M112 42 Q160 8 208 42 L195 62 Q160 44 125 62 Z"
+                      fill={selectedVariant?.colorHex || "#1E293B"}
+                      stroke="#D6CFC4"
+                      strokeWidth="2.5"
+                    />
+                    {/* Hoodie Body + Long Sleeves */}
+                    <path
+                      d="M95 54 L125 46 Q160 66 195 46 L225 54 L292 175 L258 192 L225 112 L225 276 L95 276 L95 112 L62 192 L28 175 Z"
+                      fill={selectedVariant?.colorHex || "#1E293B"}
+                      stroke="#D6CFC4"
+                      strokeWidth="2.5"
+                      strokeLinejoin="round"
+                    />
+                    {/* Kangaroo Pocket */}
+                    <path
+                      d="M116 218 L204 218 L214 260 L106 260 Z"
+                      fill="none"
+                      stroke="#D6CFC4"
+                      strokeOpacity="0.45"
+                      strokeWidth="2"
+                    />
+                  </svg>
+                  <div className="absolute inset-0 flex items-center justify-center pb-8">
+                    <div className="w-32 h-36 rounded-lg border border-dashed border-[#C2410C]/80 bg-white/10 backdrop-blur-[1px] p-2 flex flex-col items-center justify-center text-center overflow-hidden">
+                      {photoUrl && (
+                        <div className={`mb-1.5 h-16 w-16 overflow-hidden border border-white/25 ${cropClass}`}>
+                          <NextImage
+                            src={photoUrl}
+                            alt="Hoodie print preview"
+                            width={64}
+                            height={64}
+                            unoptimized
+                            className="h-full w-full object-cover transition-transform"
+                            style={{ transform: `scale(${photoZoom})` }}
+                          />
+                        </div>
+                      )}
+                      <p
+                        className="text-xs font-bold leading-tight truncate max-w-full"
+                        style={{ fontFamily, color: textColor }}
+                      >
+                        {customName || "Your Name"}
+                      </p>
+                      <p
+                        className="mt-0.5 text-[10px] leading-tight line-clamp-2"
+                        style={{ fontFamily, color: textColor }}
+                      >
+                        {quote}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ) : (
                     <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
                   )}
                   <div>
@@ -901,7 +1083,64 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
               >
                 {savingToCart ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
+                ) : isHoodie ? (
+                <div className="relative flex items-center justify-center">
+                  <svg viewBox="0 0 320 310" className="w-76 h-76 drop-shadow-md">
+                    {/* Hood */}
+                    <path
+                      d="M112 42 Q160 8 208 42 L195 62 Q160 44 125 62 Z"
+                      fill={selectedVariant?.colorHex || "#1E293B"}
+                      stroke="#D6CFC4"
+                      strokeWidth="2.5"
+                    />
+                    {/* Hoodie Body + Long Sleeves */}
+                    <path
+                      d="M95 54 L125 46 Q160 66 195 46 L225 54 L292 175 L258 192 L225 112 L225 276 L95 276 L95 112 L62 192 L28 175 Z"
+                      fill={selectedVariant?.colorHex || "#1E293B"}
+                      stroke="#D6CFC4"
+                      strokeWidth="2.5"
+                      strokeLinejoin="round"
+                    />
+                    {/* Kangaroo Pocket */}
+                    <path
+                      d="M116 218 L204 218 L214 260 L106 260 Z"
+                      fill="none"
+                      stroke="#D6CFC4"
+                      strokeOpacity="0.45"
+                      strokeWidth="2"
+                    />
+                  </svg>
+                  <div className="absolute inset-0 flex items-center justify-center pb-8">
+                    <div className="w-32 h-36 rounded-lg border border-dashed border-[#C2410C]/80 bg-white/10 backdrop-blur-[1px] p-2 flex flex-col items-center justify-center text-center overflow-hidden">
+                      {photoUrl && (
+                        <div className={`mb-1.5 h-16 w-16 overflow-hidden border border-white/25 ${cropClass}`}>
+                          <NextImage
+                            src={photoUrl}
+                            alt="Hoodie print preview"
+                            width={64}
+                            height={64}
+                            unoptimized
+                            className="h-full w-full object-cover transition-transform"
+                            style={{ transform: `scale(${photoZoom})` }}
+                          />
+                        </div>
+                      )}
+                      <p
+                        className="text-xs font-bold leading-tight truncate max-w-full"
+                        style={{ fontFamily, color: textColor }}
+                      >
+                        {customName || "Your Name"}
+                      </p>
+                      <p
+                        className="mt-0.5 text-[10px] leading-tight line-clamp-2"
+                        style={{ fontFamily, color: textColor }}
+                      >
+                        {quote}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ) : (
                   <ShoppingBag className="h-4 w-4" />
                 )}
                 Add to Cart
@@ -912,7 +1151,7 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
                 onClick={() => void handleAddToCart(true)}
                 className="inline-flex items-center justify-center gap-2 rounded-full bg-[#C2410C] px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#9A3412] disabled:opacity-60 transition-colors cursor-pointer"
               >
-                {savingToCart ? "Saving 300 DPI File..." : "Customize & Checkout →"}
+                {savingToCart ? "Saving 300 DPI File..." : "Proceed to Checkout →"}
               </button>
             </div>
 

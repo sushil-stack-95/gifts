@@ -4,7 +4,7 @@ import type { CatalogProduct } from "@/components/HomeCatalog";
 
 const PRINT_METHOD_LABEL: Record<string, string> = {
   SUBLIMATION: "Sublimation • 11oz",
-  DTG_EMBROIDERY: "DTG & Embroidery • 100% Cotton",
+  DTG_EMBROIDERY: "DTG Cotton Print",
   LASER_ENGRAVING: "Laser Engraving",
 };
 

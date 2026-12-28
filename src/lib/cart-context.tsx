@@ -24,6 +24,7 @@ export interface CartItem {
   productSlug: string;
   productName: string;
   printMethod: string;
+  supplier?: string;
   sku: string;
   variantLabel: string;
   colorHex: string;

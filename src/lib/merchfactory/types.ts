@@ -39,6 +39,8 @@ export interface MfCourierQuote {
 export interface MfCouriersResponse {
   pincode: string;
   payment_method: PaymentMethod;
+  city?: string;
+  state?: string;
   couriers: MfCourierQuote[];
 }
 

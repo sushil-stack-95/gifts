@@ -78,6 +78,8 @@ export default function CartPage() {
         );
         const data = (await res.json()) as {
           couriers?: CourierQuote[];
+          city?: string;
+          state?: string;
           dryRun?: boolean;
           error?: string;
         };
@@ -89,6 +91,8 @@ export default function CartPage() {
           setQuoteError(null);
           setQuotes(data.couriers || []);
           setQuotesDryRun(Boolean(data.dryRun));
+          if (data.city) setCity(data.city);
+          if (data.state) setState(data.state);
         }
       } catch (err) {
         if (!cancelled) {
@@ -122,6 +126,22 @@ export default function CartPage() {
   const shippingInr = activeCourier?.price_inr ?? 0;
   const grandTotalInr = subtotalInr + giftWrapFeeInr + shippingInr;
   const isBulkOrder = totalCount > 25;
+
+  const suppliersInCart = Array.from(
+    new Set(
+      items.map((item) => item.supplier || (item.sku.startsWith("QK-") ? "QIKINK" : "MERCH_FACTORY"))
+    )
+  );
+  const hasMixedSuppliers = suppliersInCart.length > 1;
+
+  const handleKeepSupplierOnly = (targetSupplier: string) => {
+    items.forEach((item) => {
+      const sup = item.supplier || (item.sku.startsWith("QK-") ? "QIKINK" : "MERCH_FACTORY");
+      if (sup !== targetSupplier) {
+        removeItem(item.id);
+      }
+    });
+  };
 
   const handleSendOtp = async () => {
     setOtpError(null);
@@ -353,6 +373,39 @@ export default function CartPage() {
         </Link>
       </div>
 
+      {hasMixedSuppliers && (
+        <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="h-5 w-5 shrink-0 text-amber-700" />
+            <div>
+              <p className="font-semibold">
+                Items from 2 different print studios cannot be combined in one shipment
+              </p>
+              <p className="mt-0.5 text-amber-900">
+                Keep items from one studio below to checkout smoothly (you can order the remaining
+                items separately).
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleKeepSupplierOnly("QIKINK")}
+              className="rounded-full bg-[#1C1917] px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-[#C2410C] cursor-pointer"
+            >
+              Keep Custom Gifts Only
+            </button>
+            <button
+              type="button"
+              onClick={() => handleKeepSupplierOnly("MERCH_FACTORY")}
+              className="rounded-full border border-[#D6CFC4] bg-white px-3 py-1.5 text-[11px] font-semibold text-[#1C1917] cursor-pointer"
+            >
+              Keep Apparel Line Only
+            </button>
+          </div>
+        </div>
+      )}
+
       {isBulkOrder && (
         <div className="mb-6 flex items-start gap-3 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] p-4 text-xs text-[#92400E]">
           <AlertTriangle className="h-5 w-5 shrink-0 text-[#D97706]" />
@@ -577,7 +630,7 @@ export default function CartPage() {
                         </span>
                         <span className="inline-flex items-center gap-0.5">
                           <Star className="h-3 w-3 fill-amber-500 text-amber-500" />
-                          {q.rating}
+                          {Math.max(0, q.rating).toFixed(1)}
                         </span>
                       </div>
                     </button>
@@ -750,7 +803,11 @@ export default function CartPage() {
 
             <button
               type="submit"
-              disabled={submitting || (paymentMethod === "cod" && !isBulkOrder && !otpVerified)}
+              disabled={
+                submitting ||
+                hasMixedSuppliers ||
+                (paymentMethod === "cod" && !isBulkOrder && !otpVerified)
+              }
               className="flex w-full items-center justify-center gap-2 rounded-full bg-[#C2410C] px-6 py-3.5 text-sm font-semibold text-white shadow-md hover:bg-[#9A3412] disabled:opacity-60 transition-colors cursor-pointer"
             >
               {submitting ? (

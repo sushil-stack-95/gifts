@@ -217,6 +217,63 @@ export async function fetchAllMfProducts(fetchImpl?: typeof fetch): Promise<MfPr
 }
 
 /**
+ * Normalizes live Merch Factory courier responses regardless of whether the API
+ * nests quotes under `couriers`, `rates`, `quotes`, `available_couriers`, or `data`.
+ */
+export function normalizeMfCourierResponse(
+  raw: unknown,
+  pincode: string,
+  paymentMethod: PaymentMethod
+): MfCouriersResponse {
+  const obj = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const listRaw = Array.isArray(raw)
+    ? raw
+    : Array.isArray(obj.couriers)
+      ? obj.couriers
+      : Array.isArray(obj.rates)
+        ? obj.rates
+        : Array.isArray(obj.quotes)
+          ? obj.quotes
+          : Array.isArray(obj.available_couriers)
+            ? obj.available_couriers
+            : Array.isArray(obj.data)
+              ? obj.data
+              : [];
+
+  const couriers: MfCourierQuote[] = listRaw
+    .map((entry) => {
+      const item = (entry && typeof entry === "object" ? entry : {}) as Record<string, unknown>;
+      const courierName = String(
+        item.courier_name ?? item.name ?? item.courier ?? item.partner ?? "Standard Courier"
+      ).trim();
+      const rawPrice = Number(
+        item.price_inr ?? item.price ?? item.rate ?? item.shipping_inr ?? item.total_price ?? 0
+      );
+      const rawDays = Number(
+        item.estimated_days ?? item.etd_days ?? item.days ?? item.delivery_days ?? 4
+      );
+      const rawRating = Number(item.rating ?? item.score ?? 4.2);
+
+      return {
+        courier_name: courierName,
+        mode: String(item.mode ?? item.service_type ?? (courierName.toLowerCase().includes("air") ? "Air" : "Surface")),
+        price_inr: Number.isFinite(rawPrice) ? Math.max(0, Math.round(rawPrice)) : 0,
+        estimated_days: Number.isFinite(rawDays) ? Math.max(1, Math.round(rawDays)) : 4,
+        rating: Number.isFinite(rawRating) ? Math.max(0, Math.min(5, Number(rawRating.toFixed(1)))) : 4.2,
+      };
+    })
+    .filter((c) => c.price_inr > 0);
+
+  return {
+    pincode,
+    payment_method: paymentMethod,
+    city: typeof obj.city === "string" ? obj.city : undefined,
+    state: typeof obj.state === "string" ? obj.state : undefined,
+    couriers,
+  };
+}
+
+/**
  * Queries live GST-inclusive courier quotes for a 6-digit Indian pincode.
  */
 export async function getMfCourierQuotes(params: {
@@ -246,8 +303,9 @@ export async function getMfCourierQuotes(params: {
     pincode,
     payment_method: paymentMethod,
   });
-  const res = await mfFetch<MfCouriersResponse>(`/couriers?${query.toString()}`, { fetchImpl });
-  return { ...res, dryRun: false };
+  const raw = await mfFetch<unknown>(`/couriers?${query.toString()}`, { fetchImpl });
+  const normalized = normalizeMfCourierResponse(raw, pincode, paymentMethod);
+  return { ...normalized, dryRun: false };
 }
 
 /**

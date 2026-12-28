@@ -43,6 +43,7 @@ export interface CatalogProduct {
   printHeightPx: number;
   printDpi: number;
   featured: boolean;
+  supplier?: string;
   variants: CatalogVariant[];
 }
 
@@ -56,7 +57,7 @@ const CATEGORIES = [
 
 const PRINT_METHOD_LABEL: Record<string, string> = {
   SUBLIMATION: "Sublimation • 11oz",
-  DTG_EMBROIDERY: "DTG & Embroidery • 100% Cotton",
+  DTG_EMBROIDERY: "DTG Cotton Print",
   LASER_ENGRAVING: "Laser Engraving",
 };
 
@@ -126,7 +127,7 @@ export function HomeCatalog({ products }: { products: CatalogProduct[] }) {
           >
             <div className="inline-flex items-center gap-2 rounded-full border border-[#DFCBB2] bg-white/80 px-3.5 py-1.5 text-xs font-semibold text-[#9A3412] shadow-2xs">
               <Sparkles className="h-3.5 w-3.5" />
-              Live Canvas & SVG Customizer • Merch Factory v1 Integrated
+              Live Canvas &amp; SVG Customizer • Pan-India Express Delivery
             </div>
             <h1 className="font-serif text-4xl font-bold tracking-tight text-[#1C1917] sm:text-5xl lg:text-6xl leading-[1.08]">
               Bespoke gifts crafted in 300 DPI, delivered across India.
@@ -180,7 +181,9 @@ export function HomeCatalog({ products }: { products: CatalogProduct[] }) {
                     Interactive Studio Preview
                   </p>
                   <p className="font-serif text-lg font-bold text-[#1C1917]">
-                    Signature 11oz Memory Mug
+                    {products.find((p) => p.printMethod === "SUBLIMATION")?.name ||
+                      products[0]?.name ||
+                      "Custom 11oz Memory Mug"}
                   </p>
                 </div>
                 <span className="rounded-full bg-[#ECFDF5] px-2.5 py-1 font-mono text-[11px] font-medium text-[#047857]">
@@ -257,7 +260,11 @@ export function HomeCatalog({ products }: { products: CatalogProduct[] }) {
               <div className="flex items-center justify-between text-xs text-[#57534E]">
                 <span>Includes custom greeting card + gift box option</span>
                 <Link
-                  href={primaryGiftHref}
+                  href={
+                    products.find((p) => p.printMethod === "SUBLIMATION")
+                      ? `/gifts/${products.find((p) => p.printMethod === "SUBLIMATION")!.slug}`
+                      : primaryGiftHref
+                  }
                   className="font-semibold text-[#C2410C] hover:underline"
                 >
                   Open Studio →
@@ -393,7 +400,7 @@ export function HomeCatalog({ products }: { products: CatalogProduct[] }) {
                 From Live Mockup to Branded Gift Box
               </h2>
               <p className="mt-2 text-sm text-[#57534E]">
-                Every order triggers an automated Merch Factory job card, 300 DPI verification, and a
+                Every order triggers automated 300 DPI artwork verification and a
                 3-point quality inspection before dispatch.
               </p>
             </div>
