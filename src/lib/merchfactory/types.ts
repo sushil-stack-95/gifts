@@ -12,7 +12,11 @@ export interface MfProductVariant {
 
 export interface MfProduct {
   id: string;
-  title: string;
+  name?: string;
+  title?: string;
+  base_product?: string;
+  color?: string;
+  status?: string;
   description?: string;
   active?: boolean;
   variants: MfProductVariant[];

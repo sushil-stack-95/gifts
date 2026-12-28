@@ -126,7 +126,10 @@ interface AdminAlertItem {
 
 interface ImportCandidate {
   id: string;
-  title: string;
+  name?: string;
+  title?: string;
+  color?: string;
+  status?: string;
   description?: string;
   alreadyMapped: boolean;
   variants: Array<{
@@ -206,8 +209,9 @@ export function AdminDashboardClient({
   // 1-Click Merch Factory Importer
   const [showImporter, setShowImporter] = useState(false);
   const [importCandidates, setImportCandidates] = useState<ImportCandidate[]>([]);
-  const [importCategory, setImportCategory] = useState("CORPORATE");
-  const [importMethod, setImportMethod] = useState("SUBLIMATION");
+  const [importCategory, setImportCategory] = useState("BIRTHDAY");
+  const [importMethod, setImportMethod] = useState("DTG_EMBROIDERY");
+  const [importBaseCost, setImportBaseCost] = useState("380");
   const [importMarkup, setImportMarkup] = useState("85");
   const [loadingImporter, setLoadingImporter] = useState(false);
 
@@ -361,15 +365,19 @@ export function AdminDashboardClient({
   };
 
   const handleImportCandidate = async (candidate: ImportCandidate) => {
+    const resolvedTitle = candidate.name || candidate.title || "Custom Product";
     const res = await fetch("/api/admin/products/import", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         mfProductId: candidate.id,
-        title: candidate.title,
+        name: resolvedTitle,
+        title: resolvedTitle,
+        color: candidate.color,
         description: candidate.description,
         category: importCategory,
         printMethod: importMethod,
+        baseCostInr: Number(importBaseCost) || 380,
         markupPercent: Number(importMarkup) || 85,
         variants: candidate.variants,
       }),
@@ -379,7 +387,7 @@ export function AdminDashboardClient({
       showBanner(json.error || "Import failed");
       return;
     }
-    showBanner(`Imported "${candidate.title}" with ${importMarkup}% markup.`);
+    showBanner(`Imported "${resolvedTitle}" with ${importMarkup}% markup.`);
     await handleOpenImporter();
     setShowImporter(true);
     await loadOverview();
@@ -825,11 +833,21 @@ export function AdminDashboardClient({
                   </select>
                   <input
                     type="number"
+                    min={50}
+                    max={10000}
+                    value={importBaseCost}
+                    onChange={(e) => setImportBaseCost(e.target.value)}
+                    className="w-24 rounded-xl border border-[#D6CFC4] bg-white px-3 py-1.5"
+                    title="Base Cost INR (from Merch Factory Rates)"
+                  />
+                  <span className="self-center font-semibold text-[#57534E]">₹ cost</span>
+                  <input
+                    type="number"
                     min={10}
                     max={300}
                     value={importMarkup}
                     onChange={(e) => setImportMarkup(e.target.value)}
-                    className="w-24 rounded-xl border border-[#D6CFC4] bg-white px-3 py-1.5"
+                    className="w-20 rounded-xl border border-[#D6CFC4] bg-white px-3 py-1.5"
                     title="Markup %"
                   />
                   <span className="self-center font-semibold text-[#57534E]">% markup</span>
@@ -840,29 +858,37 @@ export function AdminDashboardClient({
                 <p className="text-xs text-[#78716C]">Fetching Merch Factory templates...</p>
               ) : (
                 <div className="grid gap-3 md:grid-cols-3">
-                  {importCandidates.map((c) => (
-                    <div
-                      key={c.id}
-                      className="rounded-2xl border border-[#E7E0D6] bg-white p-4 flex flex-col justify-between space-y-3 text-xs"
-                    >
-                      <div>
-                        <p className="font-serif text-base font-bold text-[#1C1917]">{c.title}</p>
-                        <p className="mt-1 text-[#57534E]">{c.description}</p>
-                        <p className="mt-2 font-mono text-[11px] text-[#78716C]">
-                          {c.variants.length} SKU(s) • Cost from ₹
-                          {c.variants[0]?.price_inr ?? 250}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={c.alreadyMapped}
-                        onClick={() => handleImportCandidate(c)}
-                        className="rounded-full bg-[#1C1917] px-4 py-2 text-xs font-semibold text-white hover:bg-[#C2410C] disabled:opacity-50 cursor-pointer"
+                  {importCandidates.map((c) => {
+                    const displayTitle = c.name || c.title || "Custom Merch Product";
+                    const unitCost = c.variants[0]?.price_inr ?? (Number(importBaseCost) || 380);
+                    const estSell = Math.round(unitCost * (1 + (Number(importMarkup) || 85) / 100));
+                    return (
+                      <div
+                        key={c.id}
+                        className="rounded-2xl border border-[#E7E0D6] bg-white p-4 flex flex-col justify-between space-y-3 text-xs"
                       >
-                        {c.alreadyMapped ? "Already in Catalog" : "Import to Storefront"}
-                      </button>
-                    </div>
-                  ))}
+                        <div>
+                          <p className="font-serif text-base font-bold text-[#1C1917]">
+                            {displayTitle}
+                          </p>
+                          <p className="mt-1 text-[#57534E]">
+                            {c.description || `${c.color ? `Color: ${c.color} • ` : ""}Sizes: ${c.variants.map((v) => v.size || v.sku).join(", ")}`}
+                          </p>
+                          <p className="mt-2 font-mono text-[11px] text-[#78716C]">
+                            {c.variants.length} SKU(s) • Cost ₹{unitCost} → Sell ~₹{estSell}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={c.alreadyMapped}
+                          onClick={() => handleImportCandidate(c)}
+                          className="rounded-full bg-[#1C1917] px-4 py-2 text-xs font-semibold text-white hover:bg-[#C2410C] disabled:opacity-50 cursor-pointer"
+                        >
+                          {c.alreadyMapped ? "Already in Catalog" : "Import to Storefront"}
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

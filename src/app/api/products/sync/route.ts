@@ -30,7 +30,10 @@ export async function POST() {
           await prisma.productVariant.update({
             where: { sku: variant.sku },
             data: {
-              inStock: variant.in_stock ?? existing.inStock,
+              inStock:
+                mfProduct.status !== undefined
+                  ? mfProduct.status === "active"
+                  : (variant.in_stock ?? existing.inStock),
               priceInr:
                 typeof variant.price_inr === "number" ? Math.round(variant.price_inr) : existing.priceInr,
             },
