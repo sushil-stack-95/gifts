@@ -17,10 +17,7 @@ vi.mock("@/lib/prisma", () => ({
     },
     partnerDeal: {
       findMany: vi.fn().mockResolvedValue([
-        {
-          imageUrl: "https://asset21.ckassets.com/resources/image/stores/myntra.png",
-          updatedAt: new Date("2026-12-28T12:00:00.000Z"),
-        },
+        { updatedAt: new Date("2026-12-28T12:00:00.000Z") },
       ]),
     },
   },
@@ -28,12 +25,16 @@ vi.mock("@/lib/prisma", () => ({
 
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
+import { GET as getStaticXmlSitemap } from "@/app/sitemap-gifts.xml/route";
 
-describe("Search Console SEO: robots & sitemap", () => {
-  it("blocks /go affiliate redirects and utility pages while declaring sitemap.xml", () => {
+describe("Search Console SEO: robots & sitemaps", () => {
+  it("blocks /go affiliate redirects and utility pages while declaring sitemaps", () => {
     const config = robots();
     const rules = Array.isArray(config.rules) ? config.rules[0] : config.rules;
-    expect(config.sitemap).toBe("https://gifts.vibears.in/sitemap.xml");
+    expect(config.sitemap).toEqual([
+      "https://gifts.vibears.in/sitemap.xml",
+      "https://gifts.vibears.in/sitemap-gifts.xml",
+    ]);
     expect(rules?.disallow).toEqual(
       expect.arrayContaining(["/api/", "/go/", "/cart", "/orders/", "/admin", "/track"])
     );
@@ -42,7 +43,7 @@ describe("Search Console SEO: robots & sitemap", () => {
     );
   });
 
-  it("emits unique, Search Console-ready URLs and image tags across products, deals, occasions & guides", async () => {
+  it("emits unique, Search Console-ready URLs in sitemap() and pure XML with Content-Length in /sitemap-gifts.xml", async () => {
     const entries = await sitemap();
     const urls = entries.map((e) => e.url);
 
@@ -61,10 +62,13 @@ describe("Search Console SEO: robots & sitemap", () => {
     expect(urls.some((u) => u.includes("/admin"))).toBe(false);
     expect(urls.some((u) => u.includes("/cart"))).toBe(false);
 
-    // Includes image sitemap entries on /deals
-    const dealsEntry = entries.find((e) => e.url === "https://gifts.vibears.in/deals");
-    expect(dealsEntry?.images).toContain(
-      "https://asset21.ckassets.com/resources/image/stores/myntra.png"
-    );
+    const xmlRes = await getStaticXmlSitemap();
+    expect(xmlRes.status).toBe(200);
+    expect(xmlRes.headers.get("content-type")).toBe("application/xml; charset=utf-8");
+    expect(Number(xmlRes.headers.get("content-length"))).toBeGreaterThan(200);
+    const body = await xmlRes.text();
+    expect(body).toContain("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">");
+    expect(body).toContain("<loc>https://gifts.vibears.in/deals</loc>");
+    expect(body).not.toContain("<image:image>");
   });
 });

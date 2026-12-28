@@ -23,6 +23,7 @@ export default function robots(): MetadataRoute.Robots {
           "/contact",
           "/opengraph-image",
           "/sitemap.xml",
+          "/sitemap-gifts.xml",
         ],
         disallow: [
           "/api/",
@@ -35,7 +36,7 @@ export default function robots(): MetadataRoute.Robots {
         ],
       },
     ],
-    sitemap: `${siteUrl}/sitemap.xml`,
+    sitemap: [`${siteUrl}/sitemap.xml`, `${siteUrl}/sitemap-gifts.xml`],
     host: siteUrl,
   };
 }
