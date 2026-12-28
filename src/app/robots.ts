@@ -20,7 +20,7 @@ export default function robots(): MetadataRoute.Robots {
           "/about",
           "/contact",
         ],
-        disallow: ["/api/", "/cart", "/orders/"],
+        disallow: ["/api/", "/cart", "/orders/", "/admin", "/admin/"],
       },
     ],
     sitemap: `${siteUrl}/sitemap.xml`,

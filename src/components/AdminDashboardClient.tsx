@@ -1,0 +1,1250 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import NextImage from "next/image";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Loader2,
+  Lock,
+  LogOut,
+  Package,
+  Plus,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  Truck,
+  Webhook,
+} from "lucide-react";
+
+interface AdminVariant {
+  id: string;
+  sku: string;
+  label: string;
+  size: string;
+  colorName: string;
+  colorHex: string;
+  priceInr: number;
+  inStock: boolean;
+}
+
+interface AdminProduct {
+  id: string;
+  slug: string;
+  name: string;
+  tagline: string;
+  description: string;
+  category: string;
+  printMethod: string;
+  basePriceInr: number;
+  printWidthPx: number;
+  printHeightPx: number;
+  printDpi: number;
+  featured: boolean;
+  active: boolean;
+  mfProductId: string | null;
+  variants: AdminVariant[];
+}
+
+interface AdminOrder {
+  id: string;
+  orderRef: string;
+  mfOrderId: string | null;
+  status: string;
+  paymentMethod: string;
+  paymentStatus: string;
+  orderValueInr: number;
+  courierName: string | null;
+  courierRule: string;
+  awbNumber: string | null;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  shippingAddressJson: string;
+  isBulkReview: boolean;
+  lastErrorCode: string | null;
+  lastErrorMessage: string | null;
+  retryCount: number;
+  createdAt: string;
+  items: Array<{
+    id: string;
+    sku: string;
+    productName: string;
+    variantLabel: string;
+    quantity: number;
+    unitPriceInr: number;
+    customizationJson: string;
+  }>;
+}
+
+interface AdminReturn {
+  id: string;
+  orderId: string;
+  reason: string;
+  notes: string;
+  damagePhotoUrlsJson: string;
+  status: string;
+  createdAt: string;
+  order: {
+    orderRef: string;
+    customerName: string;
+    customerPhone: string;
+    customerEmail: string;
+    status: string;
+  };
+}
+
+interface AdminWebhook {
+  id: string;
+  eventKey: string;
+  eventType: string;
+  payloadJson: string;
+  signatureValid: boolean;
+  processedAt: string;
+}
+
+interface OverviewResponse {
+  summary: {
+    totalRevenueInr: number;
+    totalOrders: number;
+    attentionOrdersCount: number;
+    openReturnsCount: number;
+    activeProductsCount: number;
+    totalSkusCount: number;
+  };
+  configStatus: {
+    dryRun: boolean;
+    mfApiKeySet: boolean;
+    webhookSecretSet: boolean;
+    siteUrl: string;
+  };
+  products: AdminProduct[];
+  orders: AdminOrder[];
+  returns: AdminReturn[];
+  webhooks: AdminWebhook[];
+}
+
+const PRINT_PRESETS: Record<string, { width: number; height: number; dpi: number }> = {
+  SUBLIMATION: { width: 2400, height: 1050, dpi: 300 },
+  DTG_EMBROIDERY: { width: 3000, height: 3600, dpi: 300 },
+  LASER_ENGRAVING: { width: 1800, height: 1200, dpi: 300 },
+};
+
+export function AdminDashboardClient({
+  initialAuthenticated,
+}: {
+  initialAuthenticated: boolean;
+}) {
+  const [authenticated, setAuthenticated] = useState(initialAuthenticated);
+  const [password, setPassword] = useState("");
+  const [loginError, setLoginError] = useState<string | null>(null);
+  const [loggingIn, setLoggingIn] = useState(false);
+
+  const [data, setData] = useState<OverviewResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"products" | "orders" | "returns" | "webhooks">(
+    "products"
+  );
+
+  // Order filters
+  const [orderFilter, setOrderFilter] = useState<string>("ALL");
+  const [orderSearch, setOrderSearch] = useState("");
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+
+  // New Product form
+  const [showNewProduct, setShowNewProduct] = useState(false);
+  const [newProdName, setNewProdName] = useState("");
+  const [newProdTagline, setNewProdTagline] = useState("");
+  const [newProdCategory, setNewProdCategory] = useState("BIRTHDAY");
+  const [newProdMethod, setNewProdMethod] = useState("SUBLIMATION");
+  const [newProdPrice, setNewProdPrice] = useState("499");
+  const [newProdSku, setNewProdSku] = useState("");
+  const [newProdColorName, setNewProdColorName] = useState("Snow White");
+  const [newProdColorHex, setNewProdColorHex] = useState("#FFFFFF");
+  const [newProdSize, setNewProdSize] = useState("Standard");
+
+  // Add Variant per product
+  const [variantDraftFor, setVariantDraftFor] = useState<string | null>(null);
+  const [draftSku, setDraftSku] = useState("");
+  const [draftSize, setDraftSize] = useState("L");
+  const [draftColorName, setDraftColorName] = useState("Classic Black");
+  const [draftColorHex, setDraftColorHex] = useState("#111827");
+  const [draftPrice, setDraftPrice] = useState("799");
+
+  const showBanner = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 4000);
+  };
+
+  const loadOverview = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/admin/overview", { cache: "no-store" });
+      if (res.status === 401) {
+        setAuthenticated(false);
+        return;
+      }
+      if (!res.ok) throw new Error("Failed to load admin overview");
+      const json = (await res.json()) as OverviewResponse;
+      setData(json);
+    } catch (err) {
+      showBanner(err instanceof Error ? err.message : "Unable to load admin data");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!authenticated) return;
+    let cancelled = false;
+    const init = async () => {
+      try {
+        const res = await fetch("/api/admin/overview", { cache: "no-store" });
+        if (cancelled) return;
+        if (res.status === 401) {
+          setAuthenticated(false);
+          return;
+        }
+        if (res.ok) {
+          const json = (await res.json()) as OverviewResponse;
+          if (!cancelled) setData(json);
+        }
+      } catch {
+        // handled via manual refresh
+      }
+    };
+    void init();
+    return () => {
+      cancelled = true;
+    };
+  }, [authenticated]);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError(null);
+    setLoggingIn(true);
+    try {
+      const res = await fetch("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      const json = (await res.json()) as { authenticated?: boolean; error?: string };
+      if (!res.ok || !json.authenticated) {
+        throw new Error(json.error || "Login failed");
+      }
+      setPassword("");
+      setAuthenticated(true);
+    } catch (err) {
+      setLoginError(err instanceof Error ? err.message : "Invalid credentials");
+    } finally {
+      setLoggingIn(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    await fetch("/api/admin/logout", { method: "POST" });
+    setAuthenticated(false);
+    setData(null);
+  };
+
+  const handleCreateProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const preset = PRINT_PRESETS[newProdMethod] || PRINT_PRESETS.SUBLIMATION;
+    const priceNum = Number(newProdPrice) || 499;
+
+    const res = await fetch("/api/admin/products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: newProdName,
+        tagline: newProdTagline,
+        category: newProdCategory,
+        printMethod: newProdMethod,
+        basePriceInr: priceNum,
+        printWidthPx: preset.width,
+        printHeightPx: preset.height,
+        printDpi: preset.dpi,
+        featured: true,
+        variants: [
+          {
+            sku: newProdSku,
+            label: `${newProdColorName} (${newProdSize})`,
+            size: newProdSize,
+            colorName: newProdColorName,
+            colorHex: newProdColorHex,
+            priceInr: priceNum,
+          },
+        ],
+      }),
+    });
+
+    const json = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      showBanner(json.error || "Could not create product");
+      return;
+    }
+
+    setNewProdName("");
+    setNewProdTagline("");
+    setNewProdSku("");
+    setShowNewProduct(false);
+    showBanner("New product & SKU added to live catalog.");
+    await loadOverview();
+  };
+
+  const handleToggleProductField = async (
+    productId: string,
+    patch: { active?: boolean; featured?: boolean }
+  ) => {
+    const res = await fetch(`/api/admin/products/${productId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    if (res.ok) {
+      await loadOverview();
+    }
+  };
+
+  const handleToggleVariantStock = async (
+    productId: string,
+    variantId: string,
+    inStock: boolean
+  ) => {
+    const res = await fetch(`/api/admin/products/${productId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ variantUpdate: { id: variantId, inStock } }),
+    });
+    if (res.ok) {
+      showBanner(`SKU stock marked ${inStock ? "In Stock" : "Out of Stock"}.`);
+      await loadOverview();
+    }
+  };
+
+  const handleAddVariant = async (e: React.FormEvent, productId: string) => {
+    e.preventDefault();
+    const res = await fetch(`/api/admin/products/${productId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        addVariant: {
+          sku: draftSku,
+          label: `${draftColorName} • ${draftSize}`,
+          size: draftSize,
+          colorName: draftColorName,
+          colorHex: draftColorHex,
+          priceInr: Number(draftPrice) || 499,
+        },
+      }),
+    });
+    const json = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      showBanner(json.error || "Could not add SKU");
+      return;
+    }
+    setDraftSku("");
+    setVariantDraftFor(null);
+    showBanner("Variant SKU added.");
+    await loadOverview();
+  };
+
+  const handleDeleteProduct = async (productId: string, name: string) => {
+    const res = await fetch(`/api/admin/products/${productId}`, { method: "DELETE" });
+    const json = (await res.json()) as { archived?: boolean; deleted?: boolean };
+    if (res.ok) {
+      showBanner(
+        json.archived
+          ? `"${name}" has past orders, so it was safely archived (hidden from storefront).`
+          : `"${name}" deleted.`
+      );
+      await loadOverview();
+    }
+  };
+
+  const handleSyncMerchFactory = async () => {
+    const res = await fetch("/api/admin/products/sync", { method: "POST" });
+    const json = (await res.json()) as {
+      dryRun?: boolean;
+      mappedSkus?: number;
+      synced?: number;
+      updatedVariants?: number;
+      message?: string;
+      error?: string;
+    };
+    if (!res.ok) {
+      showBanner(json.error || "Merch Factory sync failed");
+      return;
+    }
+    showBanner(
+      json.dryRun
+        ? json.message || `Dry-run active (${json.mappedSkus} SKUs ready).`
+        : `Synced ${json.synced} products (${json.updatedVariants} SKUs updated).`
+    );
+    await loadOverview();
+  };
+
+  const handleRetryOrder = async (orderRef: string) => {
+    const res = await fetch(`/api/admin/orders/${encodeURIComponent(orderRef)}/retry`, {
+      method: "POST",
+    });
+    const json = (await res.json()) as { error?: string; bulkApproved?: boolean };
+    if (!res.ok) {
+      showBanner(json.error || "Retry failed");
+    } else {
+      showBanner(
+        json.bulkApproved
+          ? `Bulk order ${orderRef} approved & moved to production.`
+          : `Order ${orderRef} submitted to Merch Factory.`
+      );
+    }
+    await loadOverview();
+  };
+
+  const handleSimulateOrderWebhook = async (orderRef: string, stage: "shipped" | "delivered") => {
+    const res = await fetch(
+      `/api/orders/${encodeURIComponent(orderRef)}/simulate-webhook`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ stage }),
+      }
+    );
+    if (res.ok) {
+      showBanner(`Simulated ${stage} webhook for ${orderRef}.`);
+      await loadOverview();
+    }
+  };
+
+  const handleCancelOrder = async (orderRef: string) => {
+    const res = await fetch(`/api/orders/${encodeURIComponent(orderRef)}/cancel`, {
+      method: "POST",
+    });
+    const json = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      showBanner(json.error || "Could not cancel order");
+    } else {
+      showBanner(`Order ${orderRef} cancelled.`);
+    }
+    await loadOverview();
+  };
+
+  const handleUpdateReturnStatus = async (returnId: string, status: string) => {
+    const res = await fetch(`/api/admin/returns/${returnId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ status }),
+    });
+    if (res.ok) {
+      showBanner(`Claim marked ${status.replace(/_/g, " ")} & customer notified.`);
+      await loadOverview();
+    }
+  };
+
+  if (!authenticated) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-20">
+        <form
+          onSubmit={handleLogin}
+          className="rounded-3xl border border-[#E7E0D6] bg-white p-8 shadow-sm space-y-5"
+        >
+          <div className="flex items-center gap-3">
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#1C1917] text-white">
+              <Lock className="h-5 w-5" />
+            </span>
+            <div>
+              <h1 className="font-serif text-2xl font-bold text-[#1C1917]">Admin Console</h1>
+              <p className="text-xs text-[#78716C]">Vibears Gifts Operations &amp; Catalog</p>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-[#44403C] mb-1.5">
+              Admin Password
+            </label>
+            <input
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter ADMIN_PASSWORD"
+              className="w-full rounded-xl border border-[#D6CFC4] px-3.5 py-2.5 text-sm focus:border-[#C2410C] focus:outline-none"
+            />
+          </div>
+
+          {loginError && (
+            <p className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">
+              {loginError}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={loggingIn}
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-[#C2410C] px-6 py-3 text-sm font-semibold text-white hover:bg-[#9A3412] disabled:opacity-60 cursor-pointer"
+          >
+            {loggingIn ? <Loader2 className="h-4 w-4 animate-spin" /> : "Sign In to Admin"}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  const filteredOrders = (data?.orders || []).filter((o) => {
+    const matchesFilter =
+      orderFilter === "ALL" ||
+      (orderFilter === "ATTENTION" &&
+        (o.status === "FULFILLMENT_FAILED" || o.status === "BULK_REVIEW_REQUIRED")) ||
+      o.status === orderFilter;
+    const q = orderSearch.trim().toLowerCase();
+    const matchesQuery =
+      !q ||
+      o.orderRef.toLowerCase().includes(q) ||
+      o.customerName.toLowerCase().includes(q) ||
+      o.customerPhone.includes(q);
+    return matchesFilter && matchesQuery;
+  });
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
+      {/* Top Bar */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between rounded-3xl border border-[#E7E0D6] bg-white p-6 shadow-xs">
+        <div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="font-serif text-2xl sm:text-3xl font-bold text-[#1C1917]">
+              Vibears Gifts — Admin Operations
+            </h1>
+            {data?.configStatus && (
+              <span
+                className={`rounded-full px-3 py-0.5 font-mono text-[11px] font-semibold ${
+                  data.configStatus.dryRun
+                    ? "bg-amber-50 text-amber-800 border border-amber-200"
+                    : "bg-emerald-50 text-emerald-800 border border-emerald-200"
+                }`}
+              >
+                {data.configStatus.dryRun ? "DRY-RUN MODE" : "LIVE MERCH FACTORY"}
+              </span>
+            )}
+          </div>
+          <p className="mt-1 text-xs text-[#78716C]">
+            Manage products, SKUs, order retries, corporate bulk approvals, damage claims, and
+            webhook logs.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleSyncMerchFactory}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#D6CFC4] bg-[#FAF7F2] px-4 py-2 text-xs font-semibold text-[#1C1917] hover:border-[#C2410C] cursor-pointer"
+          >
+            <RefreshCw className="h-3.5 w-3.5 text-[#C2410C]" />
+            Sync Merch Factory SKUs
+          </button>
+          <button
+            type="button"
+            onClick={() => void loadOverview()}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#D6CFC4] bg-white px-4 py-2 text-xs font-semibold text-[#1C1917] hover:border-[#C2410C] cursor-pointer"
+          >
+            {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Refresh"}
+          </button>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="inline-flex items-center gap-1.5 rounded-full border border-[#D6CFC4] bg-white px-4 py-2 text-xs font-semibold text-[#57534E] hover:text-red-700 cursor-pointer"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Sign Out
+          </button>
+        </div>
+      </div>
+
+      {toast && (
+        <div className="rounded-2xl border border-[#C2410C]/30 bg-[#FFF7ED] px-4 py-3 text-xs font-semibold text-[#9A3412]">
+          {toast}
+        </div>
+      )}
+
+      {/* KPI Strip */}
+      {data && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="rounded-2xl border border-[#E7E0D6] bg-white p-4">
+            <span className="text-xs text-[#78716C]">Gross Order Value</span>
+            <p className="mt-1 font-serif text-2xl font-bold text-[#1C1917]">
+              ₹{data.summary.totalRevenueInr.toLocaleString("en-IN")}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-[#E7E0D6] bg-white p-4">
+            <span className="text-xs text-[#78716C]">Total Orders</span>
+            <p className="mt-1 font-serif text-2xl font-bold text-[#1C1917]">
+              {data.summary.totalOrders}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-[#E7E0D6] bg-white p-4">
+            <span className="text-xs text-[#78716C]">Needs Attention (Retry / Bulk)</span>
+            <p className="mt-1 font-serif text-2xl font-bold text-[#C2410C]">
+              {data.summary.attentionOrdersCount}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-[#E7E0D6] bg-white p-4">
+            <span className="text-xs text-[#78716C]">Open Damage Claims</span>
+            <p className="mt-1 font-serif text-2xl font-bold text-[#1C1917]">
+              {data.summary.openReturnsCount}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-[#E7E0D6] bg-white p-4">
+            <span className="text-xs text-[#78716C]">Active Products / SKUs</span>
+            <p className="mt-1 font-serif text-2xl font-bold text-[#1C1917]">
+              {data.summary.activeProductsCount} / {data.summary.totalSkusCount}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Navigation Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-[#E7E0D6] pb-3">
+        {[
+          { id: "products", label: `Products & SKUs (${data?.products.length || 0})`, icon: Sparkles },
+          { id: "orders", label: `Orders (${data?.orders.length || 0})`, icon: Package },
+          { id: "returns", label: `Damage Claims (${data?.returns.length || 0})`, icon: AlertTriangle },
+          { id: "webhooks", label: `Webhooks & Health (${data?.webhooks.length || 0})`, icon: Webhook },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id as typeof activeTab)}
+              className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                active
+                  ? "bg-[#1C1917] text-white"
+                  : "border border-[#D6CFC4] bg-white text-[#44403C] hover:border-[#C2410C]"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* TAB 1: PRODUCTS & SKUs */}
+      {activeTab === "products" && (
+        <div className="space-y-6">
+          <div className="flex items-center justify-between">
+            <h2 className="font-serif text-xl font-bold text-[#1C1917]">
+              Catalog Products &amp; Merch Factory Variant SKUs
+            </h2>
+            <button
+              type="button"
+              onClick={() => setShowNewProduct((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#9A3412] cursor-pointer"
+            >
+              <Plus className="h-4 w-4" />
+              {showNewProduct ? "Close Form" : "Add Product & SKU"}
+            </button>
+          </div>
+
+          {showNewProduct && (
+            <form
+              onSubmit={handleCreateProduct}
+              className="rounded-3xl border border-[#C2410C]/30 bg-white p-6 space-y-4 shadow-xs"
+            >
+              <h3 className="font-serif text-lg font-bold text-[#1C1917]">
+                Add New Customizable Product (300 DPI Preset Auto-Applied)
+              </h3>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <input
+                  required
+                  type="text"
+                  placeholder="Product Name (e.g. Anniversary Steel Tumbler)"
+                  value={newProdName}
+                  onChange={(e) => setNewProdName(e.target.value)}
+                  className="rounded-xl border border-[#D6CFC4] px-3.5 py-2 text-sm"
+                />
+                <input
+                  required
+                  type="text"
+                  placeholder="Short Tagline"
+                  value={newProdTagline}
+                  onChange={(e) => setNewProdTagline(e.target.value)}
+                  className="rounded-xl border border-[#D6CFC4] px-3.5 py-2 text-sm"
+                />
+                <select
+                  value={newProdCategory}
+                  onChange={(e) => setNewProdCategory(e.target.value)}
+                  className="rounded-xl border border-[#D6CFC4] bg-white px-3.5 py-2 text-sm"
+                >
+                  <option value="BIRTHDAY">Category: BIRTHDAY</option>
+                  <option value="CORPORATE">Category: CORPORATE</option>
+                  <option value="FESTIVAL">Category: FESTIVAL</option>
+                  <option value="COUPLE">Category: COUPLE</option>
+                </select>
+                <select
+                  value={newProdMethod}
+                  onChange={(e) => setNewProdMethod(e.target.value)}
+                  className="rounded-xl border border-[#D6CFC4] bg-white px-3.5 py-2 text-sm"
+                >
+                  <option value="SUBLIMATION">Sublimation (2400×1050 @ 300 DPI)</option>
+                  <option value="DTG_EMBROIDERY">DTG &amp; Embroidery (3000×3600 @ 300 DPI)</option>
+                  <option value="LASER_ENGRAVING">Laser Engraving (1800×1200 @ 300 DPI)</option>
+                </select>
+                <input
+                  required
+                  type="number"
+                  min={1}
+                  placeholder="Base Price (INR)"
+                  value={newProdPrice}
+                  onChange={(e) => setNewProdPrice(e.target.value)}
+                  className="rounded-xl border border-[#D6CFC4] px-3.5 py-2 text-sm"
+                />
+                <input
+                  required
+                  type="text"
+                  placeholder="Initial Merch Factory SKU (e.g. MF-TUMB-WHT-01)"
+                  value={newProdSku}
+                  onChange={(e) => setNewProdSku(e.target.value)}
+                  className="rounded-xl border border-[#D6CFC4] px-3.5 py-2 font-mono text-xs"
+                />
+                <input
+                  type="text"
+                  placeholder="Size (e.g. Standard, L, 11oz)"
+                  value={newProdSize}
+                  onChange={(e) => setNewProdSize(e.target.value)}
+                  className="rounded-xl border border-[#D6CFC4] px-3.5 py-2 text-sm"
+                />
+                <input
+                  type="text"
+                  placeholder="Color Name"
+                  value={newProdColorName}
+                  onChange={(e) => setNewProdColorName(e.target.value)}
+                  className="rounded-xl border border-[#D6CFC4] px-3.5 py-2 text-sm"
+                />
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={newProdColorHex}
+                    onChange={(e) => setNewProdColorHex(e.target.value)}
+                    className="h-10 w-14 rounded-lg border border-[#D6CFC4] cursor-pointer"
+                  />
+                  <span className="font-mono text-xs text-[#57534E]">{newProdColorHex}</span>
+                </div>
+              </div>
+              <button
+                type="submit"
+                className="rounded-full bg-[#1C1917] px-6 py-2.5 text-xs font-semibold text-white hover:bg-[#C2410C] cursor-pointer"
+              >
+                Save Product to Storefront
+              </button>
+            </form>
+          )}
+
+          <div className="space-y-4">
+            {(data?.products || []).map((product) => (
+              <div
+                key={product.id}
+                className="rounded-2xl border border-[#E7E0D6] bg-white p-5 space-y-4"
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-[#F5EFE6] px-2.5 py-0.5 text-[11px] font-semibold text-[#9A3412]">
+                        {product.category}
+                      </span>
+                      <span className="font-mono text-[11px] text-[#78716C]">
+                        {product.printMethod} • {product.printWidthPx}×{product.printHeightPx}@
+                        {product.printDpi}dpi
+                      </span>
+                      {!product.active && (
+                        <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-[11px] font-semibold text-gray-600">
+                          HIDDEN
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="mt-1 font-serif text-lg font-bold text-[#1C1917]">
+                      {product.name}
+                    </h3>
+                    <p className="text-xs text-[#57534E]">{product.tagline}</p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/gifts/${product.slug}`}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#D6CFC4] px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:border-[#C2410C]"
+                    >
+                      Preview
+                      <ExternalLink className="h-3 w-3" />
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleToggleProductField(product.id, { active: !product.active })
+                      }
+                      className="inline-flex items-center gap-1 rounded-full border border-[#D6CFC4] px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:border-[#C2410C] cursor-pointer"
+                    >
+                      {product.active ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+                      {product.active ? "Visible" : "Hidden"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setVariantDraftFor(variantDraftFor === product.id ? null : product.id)
+                      }
+                      className="inline-flex items-center gap-1 rounded-full border border-[#D6CFC4] px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:border-[#C2410C] cursor-pointer"
+                    >
+                      <Plus className="h-3 w-3" />
+                      Add SKU
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteProduct(product.id, product.name)}
+                      className="inline-flex items-center gap-1 rounded-full border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
+                </div>
+
+                {variantDraftFor === product.id && (
+                  <form
+                    onSubmit={(e) => handleAddVariant(e, product.id)}
+                    className="grid gap-2.5 sm:grid-cols-6 rounded-xl bg-[#FAF7F2] border border-[#E7E0D6] p-3"
+                  >
+                    <input
+                      required
+                      type="text"
+                      placeholder="New SKU"
+                      value={draftSku}
+                      onChange={(e) => setDraftSku(e.target.value)}
+                      className="rounded-lg border border-[#D6CFC4] bg-white px-2.5 py-1.5 font-mono text-xs"
+                    />
+                    <input
+                      required
+                      type="text"
+                      placeholder="Size"
+                      value={draftSize}
+                      onChange={(e) => setDraftSize(e.target.value)}
+                      className="rounded-lg border border-[#D6CFC4] bg-white px-2.5 py-1.5 text-xs"
+                    />
+                    <input
+                      required
+                      type="text"
+                      placeholder="Color Name"
+                      value={draftColorName}
+                      onChange={(e) => setDraftColorName(e.target.value)}
+                      className="rounded-lg border border-[#D6CFC4] bg-white px-2.5 py-1.5 text-xs"
+                    />
+                    <input
+                      type="color"
+                      value={draftColorHex}
+                      onChange={(e) => setDraftColorHex(e.target.value)}
+                      className="h-8 w-full rounded-lg border border-[#D6CFC4] bg-white"
+                    />
+                    <input
+                      required
+                      type="number"
+                      min={1}
+                      placeholder="Price INR"
+                      value={draftPrice}
+                      onChange={(e) => setDraftPrice(e.target.value)}
+                      className="rounded-lg border border-[#D6CFC4] bg-white px-2.5 py-1.5 text-xs"
+                    />
+                    <button
+                      type="submit"
+                      className="rounded-lg bg-[#1C1917] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#C2410C] cursor-pointer"
+                    >
+                      Save SKU
+                    </button>
+                  </form>
+                )}
+
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {product.variants.map((v) => (
+                    <div
+                      key={v.id}
+                      className="flex items-center justify-between rounded-xl border border-[#EFE9DF] bg-[#FAF7F2] px-3 py-2 text-xs"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="h-4 w-4 rounded-full border border-black/15 shrink-0"
+                          style={{ backgroundColor: v.colorHex }}
+                        />
+                        <div className="truncate">
+                          <p className="font-semibold text-[#1C1917] truncate">{v.label}</p>
+                          <p className="font-mono text-[10px] text-[#78716C]">{v.sku}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-mono font-bold text-[#1C1917]">₹{v.priceInr}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleVariantStock(product.id, v.id, !v.inStock)}
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold cursor-pointer ${
+                            v.inStock
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-red-100 text-red-700"
+                          }`}
+                        >
+                          {v.inStock ? "In Stock" : "Out"}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 2: ORDERS & RETRIES */}
+      {activeTab === "orders" && (
+        <div className="space-y-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-wrap gap-2">
+              {[
+                { id: "ALL", label: "All" },
+                { id: "ATTENTION", label: "Needs Attention" },
+                { id: "PROCESSING", label: "Processing" },
+                { id: "SHIPPED", label: "Shipped" },
+                { id: "DELIVERED", label: "Delivered" },
+                { id: "CANCELLED", label: "Cancelled" },
+              ].map((pill) => (
+                <button
+                  key={pill.id}
+                  type="button"
+                  onClick={() => setOrderFilter(pill.id)}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${
+                    orderFilter === pill.id
+                      ? "bg-[#C2410C] text-white"
+                      : "border border-[#D6CFC4] bg-white text-[#44403C]"
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full sm:w-64">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78716C]" />
+              <input
+                type="text"
+                placeholder="Search order ref, name, phone..."
+                value={orderSearch}
+                onChange={(e) => setOrderSearch(e.target.value)}
+                className="w-full rounded-full border border-[#D6CFC4] bg-white py-2 pl-9 pr-3 text-xs focus:border-[#C2410C] focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {filteredOrders.length === 0 ? (
+            <div className="rounded-2xl border border-[#E7E0D6] bg-white p-10 text-center text-sm text-[#78716C]">
+              No matching orders yet.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredOrders.map((order) => {
+                const expanded = expandedOrderId === order.id;
+                const addr = JSON.parse(order.shippingAddressJson) as {
+                  line1?: string;
+                  city?: string;
+                  state?: string;
+                  pincode?: string;
+                };
+                return (
+                  <div
+                    key={order.id}
+                    className="rounded-2xl border border-[#E7E0D6] bg-white p-5 space-y-3"
+                  >
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs font-bold text-[#C2410C]">
+                            {order.orderRef}
+                          </span>
+                          <span className="rounded-full bg-[#1C1917] px-2.5 py-0.5 text-[10px] font-semibold text-white">
+                            {order.status}
+                          </span>
+                          <span className="text-xs text-[#57534E]">
+                            {order.customerName} ({order.customerPhone}) • {addr.city}{" "}
+                            {addr.pincode}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-[#78716C]">
+                          ₹{order.orderValueInr} • {order.paymentMethod.toUpperCase()} • Courier:{" "}
+                          {order.courierName || order.courierRule}
+                          {order.awbNumber ? ` • AWB: ${order.awbNumber}` : ""}
+                        </p>
+                        {order.lastErrorMessage && (
+                          <p className="mt-1 text-xs font-medium text-red-700">
+                            {order.lastErrorCode}: {order.lastErrorMessage}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        {(order.status === "FULFILLMENT_FAILED" ||
+                          order.status === "BULK_REVIEW_REQUIRED") && (
+                          <button
+                            type="button"
+                            onClick={() => handleRetryOrder(order.orderRef)}
+                            className="rounded-full bg-[#C2410C] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#9A3412] cursor-pointer"
+                          >
+                            {order.status === "BULK_REVIEW_REQUIRED"
+                              ? "Approve Bulk Order"
+                              : "Retry MF Submit"}
+                          </button>
+                        )}
+                        {data?.configStatus.dryRun && order.status === "PROCESSING" && (
+                          <button
+                            type="button"
+                            onClick={() => handleSimulateOrderWebhook(order.orderRef, "shipped")}
+                            className="inline-flex items-center gap-1 rounded-full border border-[#D6CFC4] px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:border-[#C2410C] cursor-pointer"
+                          >
+                            <Truck className="h-3 w-3" />
+                            Sim Ship
+                          </button>
+                        )}
+                        {!["SHIPPED", "DELIVERED", "CANCELLED"].includes(order.status) && (
+                          <button
+                            type="button"
+                            onClick={() => handleCancelOrder(order.orderRef)}
+                            className="rounded-full border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        )}
+                        <Link
+                          href={`/orders/${order.orderRef}`}
+                          className="rounded-full border border-[#D6CFC4] px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:border-[#C2410C]"
+                        >
+                          Tracker
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => setExpandedOrderId(expanded ? null : order.id)}
+                          className="rounded-full bg-[#FAF7F2] px-3 py-1.5 text-xs font-semibold text-[#44403C] cursor-pointer"
+                        >
+                          {expanded ? "Hide Specs" : "Print Specs"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {expanded && (
+                      <div className="border-t border-[#F2ECE3] pt-3 grid gap-3 sm:grid-cols-2">
+                        {order.items.map((item) => {
+                          const custom = JSON.parse(item.customizationJson) as {
+                            customName?: string;
+                            quote?: string;
+                            fontFamily?: string;
+                            photoUrl?: string | null;
+                            greetingCardMessage?: string;
+                            printReadySpec?: string;
+                          };
+                          return (
+                            <div
+                              key={item.id}
+                              className="flex gap-3 rounded-xl bg-[#FAF7F2] border border-[#EFE9DF] p-3 text-xs"
+                            >
+                              {custom.photoUrl && (
+                                <a href={custom.photoUrl} target="_blank" rel="noreferrer">
+                                  <NextImage
+                                    src={custom.photoUrl}
+                                    alt={item.productName}
+                                    width={56}
+                                    height={56}
+                                    unoptimized
+                                    className="h-14 w-14 rounded-lg object-cover border border-[#D6CFC4]"
+                                  />
+                                </a>
+                              )}
+                              <div className="space-y-0.5">
+                                <p className="font-semibold text-[#1C1917]">
+                                  {item.productName} × {item.quantity}
+                                </p>
+                                <p className="font-mono text-[10px] text-[#78716C]">
+                                  {item.sku} • {custom.printReadySpec}
+                                </p>
+                                <p>
+                                  Text: <strong>{custom.customName}</strong>
+                                  {custom.quote ? ` — "${custom.quote}"` : ""}
+                                </p>
+                                {custom.greetingCardMessage && (
+                                  <p className="text-[#57534E]">
+                                    Card: &ldquo;{custom.greetingCardMessage}&rdquo;
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 3: DAMAGE & RETURN CLAIMS */}
+      {activeTab === "returns" && (
+        <div className="space-y-4">
+          {data?.returns.length === 0 ? (
+            <div className="rounded-2xl border border-[#E7E0D6] bg-white p-10 text-center text-sm text-[#78716C]">
+              No damage or replacement claims submitted yet.
+            </div>
+          ) : (
+            (data?.returns || []).map((claim) => {
+              const photos = JSON.parse(claim.damagePhotoUrlsJson) as string[];
+              return (
+                <div
+                  key={claim.id}
+                  className="rounded-2xl border border-[#E7E0D6] bg-white p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href={`/orders/${claim.order.orderRef}`}
+                        className="font-mono text-xs font-bold text-[#C2410C] hover:underline"
+                      >
+                        {claim.order.orderRef}
+                      </Link>
+                      <span className="rounded-full bg-[#1C1917] px-2.5 py-0.5 text-[10px] font-semibold text-white">
+                        {claim.status}
+                      </span>
+                      <span className="text-xs text-[#57534E]">
+                        {claim.order.customerName} • {claim.order.customerPhone}
+                      </span>
+                    </div>
+                    <p className="text-sm font-semibold text-[#1C1917]">{claim.reason}</p>
+                    {claim.notes && <p className="text-xs text-[#57534E]">{claim.notes}</p>}
+                    <div className="flex flex-wrap gap-2">
+                      {photos.map((url) => (
+                        <a key={url} href={url} target="_blank" rel="noreferrer">
+                          <NextImage
+                            src={url}
+                            alt="Damage evidence"
+                            width={64}
+                            height={64}
+                            unoptimized
+                            className="h-16 w-16 rounded-lg object-cover border border-[#D6CFC4]"
+                          />
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    {["UNDER_REVIEW", "REPLACEMENT_APPROVED", "REFUNDED"].map((status) => (
+                      <button
+                        key={status}
+                        type="button"
+                        onClick={() => handleUpdateReturnStatus(claim.id, status)}
+                        className={`rounded-full px-3.5 py-1.5 text-xs font-semibold cursor-pointer ${
+                          claim.status === status
+                            ? "bg-[#C2410C] text-white"
+                            : "border border-[#D6CFC4] bg-white text-[#1C1917] hover:border-[#C2410C]"
+                        }`}
+                      >
+                        {status.replace(/_/g, " ")}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* TAB 4: WEBHOOKS & HEALTH */}
+      {activeTab === "webhooks" && (
+        <div className="space-y-6">
+          {data?.configStatus && (
+            <div className="rounded-2xl border border-[#E7E0D6] bg-white p-6 space-y-3">
+              <h2 className="font-serif text-lg font-bold text-[#1C1917] flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-[#C2410C]" />
+                Production Readiness Checklist
+              </h2>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+                <div className="rounded-xl bg-[#FAF7F2] border border-[#EFE9DF] p-3">
+                  <span className="text-[#78716C]">MF_API_KEY</span>
+                  <p className="mt-1 font-semibold flex items-center gap-1">
+                    <CheckCircle2
+                      className={`h-3.5 w-3.5 ${
+                        data.configStatus.mfApiKeySet ? "text-emerald-600" : "text-amber-600"
+                      }`}
+                    />
+                    {data.configStatus.mfApiKeySet ? "Configured" : "Dry-run (unset)"}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-[#FAF7F2] border border-[#EFE9DF] p-3">
+                  <span className="text-[#78716C]">MF_WEBHOOK_SECRET</span>
+                  <p className="mt-1 font-semibold flex items-center gap-1">
+                    <CheckCircle2
+                      className={`h-3.5 w-3.5 ${
+                        data.configStatus.webhookSecretSet ? "text-emerald-600" : "text-red-600"
+                      }`}
+                    />
+                    {data.configStatus.webhookSecretSet ? "Configured" : "Missing"}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-[#FAF7F2] border border-[#EFE9DF] p-3">
+                  <span className="text-[#78716C]">NEXT_PUBLIC_SITE_URL</span>
+                  <p className="mt-1 font-mono font-semibold truncate">{data.configStatus.siteUrl}</p>
+                </div>
+                <div className="rounded-xl bg-[#FAF7F2] border border-[#EFE9DF] p-3">
+                  <span className="text-[#78716C]">Fulfillment Mode</span>
+                  <p className="mt-1 font-semibold">
+                    {data.configStatus.dryRun ? "Dry-Run Simulation" : "Live Merch Factory"}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="space-y-3">
+            {(data?.webhooks || []).length === 0 ? (
+              <div className="rounded-2xl border border-[#E7E0D6] bg-white p-10 text-center text-sm text-[#78716C]">
+                No HMAC-signed webhook events received yet.
+              </div>
+            ) : (
+              (data?.webhooks || []).map((evt) => (
+                <div
+                  key={evt.id}
+                  className="rounded-2xl border border-[#E7E0D6] bg-white p-4 text-xs space-y-1.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 font-mono text-[10px] font-bold text-emerald-800">
+                        {evt.eventType}
+                      </span>
+                      <span className="font-mono text-[#78716C]">{evt.eventKey}</span>
+                    </div>
+                    <span className="text-[#78716C]">
+                      {new Date(evt.processedAt).toLocaleString()}
+                    </span>
+                  </div>
+                  <pre className="overflow-x-auto rounded-xl bg-[#FAF7F2] p-2.5 font-mono text-[11px] text-[#44403C]">
+                    {evt.payloadJson}
+                  </pre>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
