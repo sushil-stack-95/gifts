@@ -48,7 +48,7 @@ export async function PATCH(
   const addProfitInr = Math.round(Number(body.addProfitInr) || 0);
   const nextOfferPrice =
     body.offerPriceInr !== undefined
-      ? Math.max(1, Math.round(Number(body.offerPriceInr) || existing.offerPriceInr))
+      ? Math.max(0, Math.round(Number(body.offerPriceInr) || 0))
       : existing.offerPriceInr;
 
   const updated = await prisma.partnerDeal.update({

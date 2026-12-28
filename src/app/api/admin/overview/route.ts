@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { ensureCatalogSeeded } from "@/lib/catalog-sync";
+import { ensurePartnerDealsSeeded } from "@/lib/partner-deals-seed";
 import { isMerchFactoryDryRun } from "@/lib/merchfactory/client";
 import { getQikinkEnvLabel, isQikinkDryRun } from "@/lib/qikink/client";
 import { prisma } from "@/lib/prisma";
@@ -10,7 +11,7 @@ export async function GET() {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  await ensureCatalogSeeded();
+  await Promise.all([ensureCatalogSeeded(), ensurePartnerDealsSeeded()]);
 
   const [products, orders, returns, webhooks, alerts, affiliates, partnerDeals] = await Promise.all([
     prisma.product.findMany({

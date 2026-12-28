@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { Flame } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { ensurePartnerDealsSeeded } from "@/lib/partner-deals-seed";
 import { PartnerDealsShowcase } from "@/components/PartnerDealsShowcase";
 
 export const metadata: Metadata = {
@@ -12,6 +13,7 @@ export const metadata: Metadata = {
 };
 
 async function DealsLoader() {
+  await ensurePartnerDealsSeeded();
   const deals = await prisma.partnerDeal.findMany({
     where: { active: true },
     select: {

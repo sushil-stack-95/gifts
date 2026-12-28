@@ -352,6 +352,8 @@ export function AdminDashboardClient({
   const [editDealImageUrl, setEditDealImageUrl] = useState("");
   const [profitDealId, setProfitDealId] = useState<string | null>(null);
   const [profitAddAmount, setProfitAddAmount] = useState("");
+  const [bulkUrlsText, setBulkUrlsText] = useState("");
+  const [importingDeals, setImportingDeals] = useState(false);
 
   const showBanner = (msg: string) => {
     setToast(msg);
@@ -614,6 +616,37 @@ export function AdminDashboardClient({
       showBanner(`Copied tracked link: ${url}`);
     } catch {
       showBanner(url);
+    }
+  };
+
+  const handleBulkImportDeals = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setImportingDeals(true);
+    try {
+      const res = await fetch("/api/admin/deals/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ urlsText: bulkUrlsText }),
+      });
+      const json = (await res.json()) as {
+        addedCount?: number;
+        skippedDuplicatesCount?: number;
+        failed?: Array<{ url: string; reason: string }>;
+        error?: string;
+      };
+      if (!res.ok) {
+        showBanner(json.error || "Bulk import failed");
+        return;
+      }
+      setBulkUrlsText("");
+      showBanner(
+        `Imported ${json.addedCount || 0} deals (skipped ${json.skippedDuplicatesCount || 0} duplicates${
+          json.failed && json.failed.length > 0 ? `, ${json.failed.length} failed` : ""
+        }).`
+      );
+      await loadOverview();
+    } finally {
+      setImportingDeals(false);
     }
   };
 
@@ -2525,8 +2558,40 @@ export function AdminDashboardClient({
           </div>
 
           <div className="rounded-3xl border border-[#E7E0D6] bg-white p-6 space-y-4">
+            <div>
+              <h2 className="font-serif text-xl font-bold text-[#1C1917]">
+                Bulk Paste EarnKaro Links (1-Click Auto-Import)
+              </h2>
+              <p className="text-xs text-[#57534E] mt-0.5">
+                Paste multiple links (<span className="font-mono">https://fktr.in/...</span>,{" "}
+                <span className="font-mono">https://myntr.it/...</span>,{" "}
+                <span className="font-mono">https://bitli.in/...</span>) — automatically resolves
+                titles, photos, discounts, and prices while skipping duplicates.
+              </p>
+            </div>
+            <form onSubmit={handleBulkImportDeals} className="space-y-3">
+              <textarea
+                rows={4}
+                required
+                placeholder="Paste one EarnKaro URL per line..."
+                value={bulkUrlsText}
+                onChange={(e) => setBulkUrlsText(e.target.value)}
+                className="w-full rounded-xl border border-[#D6CFC4] px-3.5 py-2 font-mono text-xs"
+              />
+              <button
+                type="submit"
+                disabled={importingDeals}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1C1917] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#C2410C] disabled:opacity-60 cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {importingDeals ? "Fetching Deal Metadata..." : "Auto-Import EarnKaro Links"}
+              </button>
+            </form>
+          </div>
+
+          <div className="rounded-3xl border border-[#E7E0D6] bg-white p-6 space-y-4">
             <h2 className="font-serif text-xl font-bold text-[#1C1917]">
-              Add EarnKaro / Partner Store Deal
+              Add Single EarnKaro / Partner Store Deal
             </h2>
             <form onSubmit={handleCreatePartnerDeal} className="grid gap-3 md:grid-cols-3">
               <input
@@ -2572,8 +2637,8 @@ export function AdminDashboardClient({
               <input
                 required
                 type="number"
-                min={1}
-                placeholder="Offer Price (INR)"
+                min={0}
+                placeholder="Offer Price INR (0 = % Off / Card)"
                 value={dealOfferPrice}
                 onChange={(e) => setDealOfferPrice(e.target.value)}
                 className="rounded-xl border border-[#D6CFC4] px-3.5 py-2 text-xs"
@@ -2666,8 +2731,18 @@ export function AdminDashboardClient({
                         Tracked URL: /go/{deal.slug} → {deal.affiliateUrl}
                       </p>
                       <p className="text-[#57534E]">
-                        Offer: <span className="font-bold text-[#1C1917]">₹{deal.offerPriceInr}</span>
-                        {deal.mrpInr ? ` (MRP ₹${deal.mrpInr})` : ""} •{" "}
+                        {deal.offerPriceInr > 0 ? (
+                          <>
+                            Offer:{" "}
+                            <span className="font-bold text-[#1C1917]">₹{deal.offerPriceInr}</span>
+                            {deal.mrpInr ? ` (MRP ₹${deal.mrpInr})` : ""}
+                          </>
+                        ) : (
+                          <span className="font-bold text-emerald-700">
+                            {deal.badgeText || "Offer / Card Deal"}
+                          </span>
+                        )}{" "}
+                        •{" "}
                         <span className="inline-flex items-center gap-1 font-semibold text-[#C2410C]">
                           <MousePointerClick className="h-3.5 w-3.5" /> {deal.clicks} clicks
                         </span>{" "}

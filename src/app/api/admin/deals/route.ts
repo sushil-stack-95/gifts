@@ -41,9 +41,9 @@ export async function POST(request: NextRequest) {
 
   const title = (body.title || "").trim();
   const affiliateUrl = (body.affiliateUrl || "").trim();
-  const offerPriceInr = Math.round(Number(body.offerPriceInr) || 0);
+  const offerPriceInr = Math.max(0, Math.round(Number(body.offerPriceInr) || 0));
   const mrpRaw = body.mrpInr != null ? Math.round(Number(body.mrpInr) || 0) : null;
-  const mrpInr = mrpRaw && mrpRaw > offerPriceInr ? mrpRaw : null;
+  const mrpInr = offerPriceInr > 0 && mrpRaw && mrpRaw > offerPriceInr ? mrpRaw : null;
 
   if (title.length < 3) {
     return NextResponse.json({ error: "Deal title must be at least 3 characters" }, { status: 400 });
@@ -54,10 +54,6 @@ export async function POST(request: NextRequest) {
       { error: "Paste a valid EarnKaro / affiliate URL starting with https:// or http://" },
       { status: 400 }
     );
-  }
-
-  if (offerPriceInr <= 0) {
-    return NextResponse.json({ error: "Offer price (INR) must be greater than 0" }, { status: 400 });
   }
 
   const slug = buildDealSlug(title);

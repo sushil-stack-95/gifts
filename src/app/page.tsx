@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { ArrowRight, Flame } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { ensureCatalogSeeded } from "@/lib/catalog-sync";
+import { ensurePartnerDealsSeeded } from "@/lib/partner-deals-seed";
 import { HomeCatalog } from "@/components/HomeCatalog";
 import { PartnerDealsShowcase } from "@/components/PartnerDealsShowcase";
 
@@ -15,7 +16,7 @@ export const metadata: Metadata = {
 };
 
 async function CatalogLoader() {
-  await ensureCatalogSeeded();
+  await Promise.all([ensureCatalogSeeded(), ensurePartnerDealsSeeded()]);
   const [products, partnerDeals] = await Promise.all([
     prisma.product.findMany({
       where: { active: true },
