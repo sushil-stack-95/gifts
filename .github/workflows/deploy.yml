@@ -16,12 +16,12 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
 
       - name: Install dependencies & generate Prisma client
         run: |
-          npm ci
+          npm install --legacy-peer-deps
           npx prisma generate
 
       - name: Lint & run unit tests
@@ -86,7 +86,7 @@ jobs:
               cp .env.example .env
             fi
 
-            npm ci
+            npm install --legacy-peer-deps
             npx prisma generate
             npx prisma db push
             npm run build

@@ -36,7 +36,7 @@ if [ ! -f "$APP_DIR/.env" ]; then
 fi
 
 echo "==> Installing dependencies, syncing Prisma DB & building Next.js..."
-npm ci
+npm install --legacy-peer-deps
 npx prisma generate
 npx prisma db push
 npm run build
