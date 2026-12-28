@@ -34,6 +34,19 @@ export const metadata: Metadata = {
   description:
     "Design personalized 300 DPI mugs, 100% cotton apparel, and laser-engraved keepsakes with live canvas preview, pan-India courier quotes, and automated Merch Factory fulfillment.",
   alternates: { canonical: "/" },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
+  ...(process.env.GOOGLE_SITE_VERIFICATION
+    ? { verification: { google: process.env.GOOGLE_SITE_VERIFICATION } }
+    : {}),
   openGraph: {
     type: "website",
     siteName: "Vibears Gifts",

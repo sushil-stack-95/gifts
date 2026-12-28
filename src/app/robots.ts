@@ -10,6 +10,8 @@ export default function robots(): MetadataRoute.Robots {
         allow: [
           "/",
           "/catalog",
+          "/deals",
+          "/affiliates",
           "/occasions/",
           "/gifts/",
           "/blog",
@@ -19,10 +21,21 @@ export default function robots(): MetadataRoute.Robots {
           "/shipping-and-returns",
           "/about",
           "/contact",
+          "/opengraph-image",
+          "/sitemap.xml",
         ],
-        disallow: ["/api/", "/cart", "/orders/", "/admin", "/admin/"],
+        disallow: [
+          "/api/",
+          "/go/",
+          "/cart",
+          "/orders/",
+          "/admin",
+          "/admin/",
+          "/track",
+        ],
       },
     ],
     sitemap: `${siteUrl}/sitemap.xml`,
+    host: siteUrl,
   };
 }
