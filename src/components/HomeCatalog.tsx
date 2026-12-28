@@ -436,7 +436,10 @@ export function HomeCatalog({ products }: { products: CatalogProduct[] }) {
             <h2 className="font-serif text-2xl font-bold">Track Order or Report Damage</h2>
             <p className="mt-1.5 text-sm text-[#D6CFC4]">
               Enter your order reference (e.g. <code className="font-mono">GC-20261227-...</code>)
-              to view live courier AWB sync, WhatsApp/Email logs, or upload damage photos.
+              to view live courier AWB sync, WhatsApp/Email logs, or upload damage photos.{" "}
+              <Link href="/track" className="underline text-[#FDBA74] hover:text-white">
+                Forgot Ref? Lookup by phone &amp; email →
+              </Link>
             </p>
           </div>
           <form onSubmit={handleTrackSubmit} className="mt-5 flex w-full max-w-sm gap-2 sm:mt-0">

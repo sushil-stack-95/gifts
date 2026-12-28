@@ -73,8 +73,8 @@ export function SiteFooter() {
               <Link href="/shipping-and-returns" className="hover:text-[#C2410C]">
                 Shipping, AWB &amp; Damage Returns
               </Link>
-              <Link href="/#track" className="hover:text-[#C2410C]">
-                Track Order Reference
+              <Link href="/track" className="hover:text-[#C2410C]">
+                Track Order / Recover Ref
               </Link>
               <Link href="/about" className="hover:text-[#C2410C]">
                 About Vibears Gifts

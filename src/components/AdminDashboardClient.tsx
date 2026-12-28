@@ -6,6 +6,7 @@ import Link from "next/link";
 import {
   AlertTriangle,
   CheckCircle2,
+  Download,
   ExternalLink,
   Eye,
   EyeOff,
@@ -14,6 +15,7 @@ import {
   LogOut,
   Package,
   Plus,
+  Printer,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -31,6 +33,7 @@ interface AdminVariant {
   colorName: string;
   colorHex: string;
   priceInr: number;
+  costPriceInr: number;
   inStock: boolean;
 }
 
@@ -60,6 +63,8 @@ interface AdminOrder {
   paymentMethod: string;
   paymentStatus: string;
   orderValueInr: number;
+  estimatedCostInr: number;
+  netMarginInr: number;
   courierName: string | null;
   courierRule: string;
   awbNumber: string | null;
@@ -109,9 +114,35 @@ interface AdminWebhook {
   processedAt: string;
 }
 
+interface AdminAlertItem {
+  id: string;
+  severity: string;
+  code: string;
+  title: string;
+  message: string;
+  orderRef: string | null;
+  createdAt: string;
+}
+
+interface ImportCandidate {
+  id: string;
+  title: string;
+  description?: string;
+  alreadyMapped: boolean;
+  variants: Array<{
+    sku: string;
+    title?: string;
+    size?: string;
+    color?: string;
+    price_inr?: number;
+    in_stock?: boolean;
+  }>;
+}
+
 interface OverviewResponse {
   summary: {
     totalRevenueInr: number;
+    totalMarginInr: number;
     totalOrders: number;
     attentionOrdersCount: number;
     openReturnsCount: number;
@@ -122,8 +153,10 @@ interface OverviewResponse {
     dryRun: boolean;
     mfApiKeySet: boolean;
     webhookSecretSet: boolean;
+    razorpaySet: boolean;
     siteUrl: string;
   };
+  alerts: AdminAlertItem[];
   products: AdminProduct[];
   orders: AdminOrder[];
   returns: AdminReturn[];
@@ -153,7 +186,6 @@ export function AdminDashboardClient({
     "products"
   );
 
-  // Order filters
   const [orderFilter, setOrderFilter] = useState<string>("ALL");
   const [orderSearch, setOrderSearch] = useState("");
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
@@ -165,10 +197,19 @@ export function AdminDashboardClient({
   const [newProdCategory, setNewProdCategory] = useState("BIRTHDAY");
   const [newProdMethod, setNewProdMethod] = useState("SUBLIMATION");
   const [newProdPrice, setNewProdPrice] = useState("499");
+  const [newProdCost, setNewProdCost] = useState("220");
   const [newProdSku, setNewProdSku] = useState("");
   const [newProdColorName, setNewProdColorName] = useState("Snow White");
   const [newProdColorHex, setNewProdColorHex] = useState("#FFFFFF");
   const [newProdSize, setNewProdSize] = useState("Standard");
+
+  // 1-Click Merch Factory Importer
+  const [showImporter, setShowImporter] = useState(false);
+  const [importCandidates, setImportCandidates] = useState<ImportCandidate[]>([]);
+  const [importCategory, setImportCategory] = useState("CORPORATE");
+  const [importMethod, setImportMethod] = useState("SUBLIMATION");
+  const [importMarkup, setImportMarkup] = useState("85");
+  const [loadingImporter, setLoadingImporter] = useState(false);
 
   // Add Variant per product
   const [variantDraftFor, setVariantDraftFor] = useState<string | null>(null);
@@ -177,10 +218,11 @@ export function AdminDashboardClient({
   const [draftColorName, setDraftColorName] = useState("Classic Black");
   const [draftColorHex, setDraftColorHex] = useState("#111827");
   const [draftPrice, setDraftPrice] = useState("799");
+  const [draftCost, setDraftCost] = useState("390");
 
   const showBanner = (msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast(null), 4000);
+    setTimeout(() => setToast(null), 4500);
   };
 
   const loadOverview = useCallback(async () => {
@@ -259,6 +301,7 @@ export function AdminDashboardClient({
     e.preventDefault();
     const preset = PRINT_PRESETS[newProdMethod] || PRINT_PRESETS.SUBLIMATION;
     const priceNum = Number(newProdPrice) || 499;
+    const costNum = Number(newProdCost) || Math.round(priceNum * 0.5);
 
     const res = await fetch("/api/admin/products", {
       method: "POST",
@@ -281,6 +324,7 @@ export function AdminDashboardClient({
             colorName: newProdColorName,
             colorHex: newProdColorHex,
             priceInr: priceNum,
+            costPriceInr: costNum,
           },
         ],
       }),
@@ -300,6 +344,47 @@ export function AdminDashboardClient({
     await loadOverview();
   };
 
+  const handleOpenImporter = async () => {
+    if (showImporter) {
+      setShowImporter(false);
+      return;
+    }
+    setShowImporter(true);
+    setLoadingImporter(true);
+    try {
+      const res = await fetch("/api/admin/products/import");
+      const json = (await res.json()) as { candidates?: ImportCandidate[] };
+      setImportCandidates(json.candidates || []);
+    } finally {
+      setLoadingImporter(false);
+    }
+  };
+
+  const handleImportCandidate = async (candidate: ImportCandidate) => {
+    const res = await fetch("/api/admin/products/import", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mfProductId: candidate.id,
+        title: candidate.title,
+        description: candidate.description,
+        category: importCategory,
+        printMethod: importMethod,
+        markupPercent: Number(importMarkup) || 85,
+        variants: candidate.variants,
+      }),
+    });
+    const json = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      showBanner(json.error || "Import failed");
+      return;
+    }
+    showBanner(`Imported "${candidate.title}" with ${importMarkup}% markup.`);
+    await handleOpenImporter();
+    setShowImporter(true);
+    await loadOverview();
+  };
+
   const handleToggleProductField = async (
     productId: string,
     patch: { active?: boolean; featured?: boolean }
@@ -309,9 +394,7 @@ export function AdminDashboardClient({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(patch),
     });
-    if (res.ok) {
-      await loadOverview();
-    }
+    if (res.ok) await loadOverview();
   };
 
   const handleToggleVariantStock = async (
@@ -343,6 +426,7 @@ export function AdminDashboardClient({
           colorName: draftColorName,
           colorHex: draftColorHex,
           priceInr: Number(draftPrice) || 499,
+          costPriceInr: Number(draftCost) || 250,
         },
       }),
     });
@@ -359,7 +443,7 @@ export function AdminDashboardClient({
 
   const handleDeleteProduct = async (productId: string, name: string) => {
     const res = await fetch(`/api/admin/products/${productId}`, { method: "DELETE" });
-    const json = (await res.json()) as { archived?: boolean; deleted?: boolean };
+    const json = (await res.json()) as { archived?: boolean };
     if (res.ok) {
       showBanner(
         json.archived
@@ -409,15 +493,24 @@ export function AdminDashboardClient({
     await loadOverview();
   };
 
+  const handleRetryAllFailed = async () => {
+    const res = await fetch("/api/admin/orders/retry-all", { method: "POST" });
+    const json = (await res.json()) as { attempted: number; succeeded: number; failed: number };
+    showBanner(`Retried ${json.attempted} orders: ${json.succeeded} succeeded, ${json.failed} failed.`);
+    await loadOverview();
+  };
+
+  const handleResolveAlert = async (alertId: string) => {
+    const res = await fetch(`/api/admin/alerts/${alertId}`, { method: "PATCH" });
+    if (res.ok) await loadOverview();
+  };
+
   const handleSimulateOrderWebhook = async (orderRef: string, stage: "shipped" | "delivered") => {
-    const res = await fetch(
-      `/api/orders/${encodeURIComponent(orderRef)}/simulate-webhook`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stage }),
-      }
-    );
+    const res = await fetch(`/api/orders/${encodeURIComponent(orderRef)}/simulate-webhook`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stage }),
+    });
     if (res.ok) {
       showBanner(`Simulated ${stage} webhook for ${orderRef}.`);
       await loadOverview();
@@ -513,6 +606,8 @@ export function AdminDashboardClient({
     return matchesFilter && matchesQuery;
   });
 
+  const hasFailedOrders = (data?.orders || []).some((o) => o.status === "FULFILLMENT_FAILED");
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 space-y-6">
       {/* Top Bar */}
@@ -535,8 +630,8 @@ export function AdminDashboardClient({
             )}
           </div>
           <p className="mt-1 text-xs text-[#78716C]">
-            Manage products, SKUs, order retries, corporate bulk approvals, damage claims, and
-            webhook logs.
+            1-click Merch Factory importer, margin tracking, order retries, print slips &amp; damage
+            claims.
           </p>
         </div>
 
@@ -547,7 +642,7 @@ export function AdminDashboardClient({
             className="inline-flex items-center gap-1.5 rounded-full border border-[#D6CFC4] bg-[#FAF7F2] px-4 py-2 text-xs font-semibold text-[#1C1917] hover:border-[#C2410C] cursor-pointer"
           >
             <RefreshCw className="h-3.5 w-3.5 text-[#C2410C]" />
-            Sync Merch Factory SKUs
+            Sync SKUs
           </button>
           <button
             type="button"
@@ -567,6 +662,32 @@ export function AdminDashboardClient({
         </div>
       </div>
 
+      {/* Critical Operational Alerts (e.g., 402 INSUFFICIENT_BALANCE) */}
+      {(data?.alerts || []).map((alert) => (
+        <div
+          key={alert.id}
+          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border border-red-300 bg-red-50 px-5 py-4 text-xs text-red-900"
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="h-5 w-5 shrink-0 text-red-700" />
+            <div>
+              <p className="font-bold">
+                [{alert.code}] {alert.title}
+                {alert.orderRef ? ` (${alert.orderRef})` : ""}
+              </p>
+              <p className="mt-0.5 text-red-800">{alert.message}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleResolveAlert(alert.id)}
+            className="rounded-full bg-red-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-red-800 shrink-0 cursor-pointer"
+          >
+            Mark Resolved
+          </button>
+        </div>
+      ))}
+
       {toast && (
         <div className="rounded-2xl border border-[#C2410C]/30 bg-[#FFF7ED] px-4 py-3 text-xs font-semibold text-[#9A3412]">
           {toast}
@@ -575,11 +696,17 @@ export function AdminDashboardClient({
 
       {/* KPI Strip */}
       {data && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-6">
           <div className="rounded-2xl border border-[#E7E0D6] bg-white p-4">
             <span className="text-xs text-[#78716C]">Gross Order Value</span>
             <p className="mt-1 font-serif text-2xl font-bold text-[#1C1917]">
               ₹{data.summary.totalRevenueInr.toLocaleString("en-IN")}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-[#E7E0D6] bg-white p-4">
+            <span className="text-xs text-[#78716C]">Est. Net Margin</span>
+            <p className="mt-1 font-serif text-2xl font-bold text-[#047857]">
+              ₹{data.summary.totalMarginInr.toLocaleString("en-IN")}
             </p>
           </div>
           <div className="rounded-2xl border border-[#E7E0D6] bg-white p-4">
@@ -589,7 +716,7 @@ export function AdminDashboardClient({
             </p>
           </div>
           <div className="rounded-2xl border border-[#E7E0D6] bg-white p-4">
-            <span className="text-xs text-[#78716C]">Needs Attention (Retry / Bulk)</span>
+            <span className="text-xs text-[#78716C]">Needs Attention</span>
             <p className="mt-1 font-serif text-2xl font-bold text-[#C2410C]">
               {data.summary.attentionOrdersCount}
             </p>
@@ -637,22 +764,109 @@ export function AdminDashboardClient({
         })}
       </div>
 
-      {/* TAB 1: PRODUCTS & SKUs */}
+      {/* TAB 1: PRODUCTS, IMPORTER & SKUs */}
       {activeTab === "products" && (
         <div className="space-y-6">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-serif text-xl font-bold text-[#1C1917]">
               Catalog Products &amp; Merch Factory Variant SKUs
             </h2>
-            <button
-              type="button"
-              onClick={() => setShowNewProduct((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#9A3412] cursor-pointer"
-            >
-              <Plus className="h-4 w-4" />
-              {showNewProduct ? "Close Form" : "Add Product & SKU"}
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={handleOpenImporter}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#1C1917] bg-white px-4 py-2 text-xs font-semibold text-[#1C1917] hover:bg-[#FAF7F2] cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5 text-[#C2410C]" />
+                {showImporter ? "Close Importer" : "1-Click Merch Factory Importer"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowNewProduct((v) => !v)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#9A3412] cursor-pointer"
+              >
+                <Plus className="h-4 w-4" />
+                {showNewProduct ? "Close Form" : "Add Product & SKU"}
+              </button>
+            </div>
           </div>
+
+          {/* 1-Click Merch Factory Importer */}
+          {showImporter && (
+            <div className="rounded-3xl border border-[#DFCBB2] bg-[#FAF7F2] p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-serif text-lg font-bold text-[#1C1917]">
+                    Import Unmapped Merch Factory Templates
+                  </h3>
+                  <p className="text-xs text-[#57534E]">
+                    Choose target category, print preset, and markup % to publish in 1 click.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <select
+                    value={importCategory}
+                    onChange={(e) => setImportCategory(e.target.value)}
+                    className="rounded-xl border border-[#D6CFC4] bg-white px-3 py-1.5"
+                  >
+                    <option value="BIRTHDAY">BIRTHDAY</option>
+                    <option value="CORPORATE">CORPORATE</option>
+                    <option value="FESTIVAL">FESTIVAL</option>
+                    <option value="COUPLE">COUPLE</option>
+                  </select>
+                  <select
+                    value={importMethod}
+                    onChange={(e) => setImportMethod(e.target.value)}
+                    className="rounded-xl border border-[#D6CFC4] bg-white px-3 py-1.5"
+                  >
+                    <option value="SUBLIMATION">SUBLIMATION</option>
+                    <option value="DTG_EMBROIDERY">DTG_EMBROIDERY</option>
+                    <option value="LASER_ENGRAVING">LASER_ENGRAVING</option>
+                  </select>
+                  <input
+                    type="number"
+                    min={10}
+                    max={300}
+                    value={importMarkup}
+                    onChange={(e) => setImportMarkup(e.target.value)}
+                    className="w-24 rounded-xl border border-[#D6CFC4] bg-white px-3 py-1.5"
+                    title="Markup %"
+                  />
+                  <span className="self-center font-semibold text-[#57534E]">% markup</span>
+                </div>
+              </div>
+
+              {loadingImporter ? (
+                <p className="text-xs text-[#78716C]">Fetching Merch Factory templates...</p>
+              ) : (
+                <div className="grid gap-3 md:grid-cols-3">
+                  {importCandidates.map((c) => (
+                    <div
+                      key={c.id}
+                      className="rounded-2xl border border-[#E7E0D6] bg-white p-4 flex flex-col justify-between space-y-3 text-xs"
+                    >
+                      <div>
+                        <p className="font-serif text-base font-bold text-[#1C1917]">{c.title}</p>
+                        <p className="mt-1 text-[#57534E]">{c.description}</p>
+                        <p className="mt-2 font-mono text-[11px] text-[#78716C]">
+                          {c.variants.length} SKU(s) • Cost from ₹
+                          {c.variants[0]?.price_inr ?? 250}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={c.alreadyMapped}
+                        onClick={() => handleImportCandidate(c)}
+                        className="rounded-full bg-[#1C1917] px-4 py-2 text-xs font-semibold text-white hover:bg-[#C2410C] disabled:opacity-50 cursor-pointer"
+                      >
+                        {c.alreadyMapped ? "Already in Catalog" : "Import to Storefront"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {showNewProduct && (
             <form
@@ -666,7 +880,7 @@ export function AdminDashboardClient({
                 <input
                   required
                   type="text"
-                  placeholder="Product Name (e.g. Anniversary Steel Tumbler)"
+                  placeholder="Product Name"
                   value={newProdName}
                   onChange={(e) => setNewProdName(e.target.value)}
                   className="rounded-xl border border-[#D6CFC4] px-3.5 py-2 text-sm"
@@ -702,41 +916,49 @@ export function AdminDashboardClient({
                   required
                   type="number"
                   min={1}
-                  placeholder="Base Price (INR)"
+                  placeholder="Selling Price (INR)"
                   value={newProdPrice}
                   onChange={(e) => setNewProdPrice(e.target.value)}
                   className="rounded-xl border border-[#D6CFC4] px-3.5 py-2 text-sm"
                 />
                 <input
                   required
+                  type="number"
+                  min={1}
+                  placeholder="Base Cost (INR)"
+                  value={newProdCost}
+                  onChange={(e) => setNewProdCost(e.target.value)}
+                  className="rounded-xl border border-[#D6CFC4] px-3.5 py-2 text-sm"
+                />
+                <input
+                  required
                   type="text"
-                  placeholder="Initial Merch Factory SKU (e.g. MF-TUMB-WHT-01)"
+                  placeholder="Merch Factory SKU"
                   value={newProdSku}
                   onChange={(e) => setNewProdSku(e.target.value)}
                   className="rounded-xl border border-[#D6CFC4] px-3.5 py-2 font-mono text-xs"
                 />
                 <input
                   type="text"
-                  placeholder="Size (e.g. Standard, L, 11oz)"
+                  placeholder="Size"
                   value={newProdSize}
                   onChange={(e) => setNewProdSize(e.target.value)}
                   className="rounded-xl border border-[#D6CFC4] px-3.5 py-2 text-sm"
                 />
-                <input
-                  type="text"
-                  placeholder="Color Name"
-                  value={newProdColorName}
-                  onChange={(e) => setNewProdColorName(e.target.value)}
-                  className="rounded-xl border border-[#D6CFC4] px-3.5 py-2 text-sm"
-                />
                 <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    placeholder="Color Name"
+                    value={newProdColorName}
+                    onChange={(e) => setNewProdColorName(e.target.value)}
+                    className="flex-1 rounded-xl border border-[#D6CFC4] px-3.5 py-2 text-sm"
+                  />
                   <input
                     type="color"
                     value={newProdColorHex}
                     onChange={(e) => setNewProdColorHex(e.target.value)}
-                    className="h-10 w-14 rounded-lg border border-[#D6CFC4] cursor-pointer"
+                    className="h-10 w-12 rounded-lg border border-[#D6CFC4] cursor-pointer"
                   />
-                  <span className="font-mono text-xs text-[#57534E]">{newProdColorHex}</span>
                 </div>
               </div>
               <button
@@ -817,7 +1039,7 @@ export function AdminDashboardClient({
                 {variantDraftFor === product.id && (
                   <form
                     onSubmit={(e) => handleAddVariant(e, product.id)}
-                    className="grid gap-2.5 sm:grid-cols-6 rounded-xl bg-[#FAF7F2] border border-[#E7E0D6] p-3"
+                    className="grid gap-2.5 sm:grid-cols-7 rounded-xl bg-[#FAF7F2] border border-[#E7E0D6] p-3"
                   >
                     <input
                       required
@@ -853,9 +1075,18 @@ export function AdminDashboardClient({
                       required
                       type="number"
                       min={1}
-                      placeholder="Price INR"
+                      placeholder="Sell INR"
                       value={draftPrice}
                       onChange={(e) => setDraftPrice(e.target.value)}
+                      className="rounded-lg border border-[#D6CFC4] bg-white px-2.5 py-1.5 text-xs"
+                    />
+                    <input
+                      required
+                      type="number"
+                      min={1}
+                      placeholder="Cost INR"
+                      value={draftCost}
+                      onChange={(e) => setDraftCost(e.target.value)}
                       className="rounded-lg border border-[#D6CFC4] bg-white px-2.5 py-1.5 text-xs"
                     />
                     <button
@@ -880,7 +1111,9 @@ export function AdminDashboardClient({
                         />
                         <div className="truncate">
                           <p className="font-semibold text-[#1C1917] truncate">{v.label}</p>
-                          <p className="font-mono text-[10px] text-[#78716C]">{v.sku}</p>
+                          <p className="font-mono text-[10px] text-[#78716C]">
+                            {v.sku} • Cost ₹{v.costPriceInr}
+                          </p>
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
@@ -910,7 +1143,7 @@ export function AdminDashboardClient({
       {activeTab === "orders" && (
         <div className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {[
                 { id: "ALL", label: "All" },
                 { id: "ATTENTION", label: "Needs Attention" },
@@ -932,6 +1165,15 @@ export function AdminDashboardClient({
                   {pill.label}
                 </button>
               ))}
+              {hasFailedOrders && (
+                <button
+                  type="button"
+                  onClick={handleRetryAllFailed}
+                  className="rounded-full bg-[#1C1917] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#C2410C] cursor-pointer"
+                >
+                  Retry All Failed
+                </button>
+              )}
             </div>
 
             <div className="relative w-full sm:w-64">
@@ -973,6 +1215,9 @@ export function AdminDashboardClient({
                           </span>
                           <span className="rounded-full bg-[#1C1917] px-2.5 py-0.5 text-[10px] font-semibold text-white">
                             {order.status}
+                          </span>
+                          <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-800">
+                            Margin ₹{order.netMarginInr}
                           </span>
                           <span className="text-xs text-[#57534E]">
                             {order.customerName} ({order.customerPhone}) • {addr.city}{" "}
@@ -1024,6 +1269,13 @@ export function AdminDashboardClient({
                           </button>
                         )}
                         <Link
+                          href={`/admin/orders/${order.orderRef}/slip`}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#D6CFC4] px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:border-[#C2410C]"
+                        >
+                          <Printer className="h-3 w-3" />
+                          Slip
+                        </Link>
+                        <Link
                           href={`/orders/${order.orderRef}`}
                           className="rounded-full border border-[#D6CFC4] px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:border-[#C2410C]"
                         >
@@ -1049,6 +1301,7 @@ export function AdminDashboardClient({
                             photoUrl?: string | null;
                             greetingCardMessage?: string;
                             printReadySpec?: string;
+                            printReadyExportUrl?: string | null;
                           };
                           return (
                             <div
@@ -1067,7 +1320,7 @@ export function AdminDashboardClient({
                                   />
                                 </a>
                               )}
-                              <div className="space-y-0.5">
+                              <div className="space-y-1">
                                 <p className="font-semibold text-[#1C1917]">
                                   {item.productName} × {item.quantity}
                                 </p>
@@ -1082,6 +1335,16 @@ export function AdminDashboardClient({
                                   <p className="text-[#57534E]">
                                     Card: &ldquo;{custom.greetingCardMessage}&rdquo;
                                   </p>
+                                )}
+                                {custom.printReadyExportUrl && (
+                                  <a
+                                    href={custom.printReadyExportUrl}
+                                    download
+                                    className="inline-flex items-center gap-1 rounded-full bg-[#C2410C] px-2.5 py-1 text-[10px] font-semibold text-white"
+                                  >
+                                    <Download className="h-3 w-3" />
+                                    300 DPI Composite PNG
+                                  </a>
                                 )}
                               </div>
                             </div>
@@ -1177,7 +1440,7 @@ export function AdminDashboardClient({
                 <ShieldCheck className="h-5 w-5 text-[#C2410C]" />
                 Production Readiness Checklist
               </h2>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 text-xs">
                 <div className="rounded-xl bg-[#FAF7F2] border border-[#EFE9DF] p-3">
                   <span className="text-[#78716C]">MF_API_KEY</span>
                   <p className="mt-1 font-semibold flex items-center gap-1">
@@ -1186,7 +1449,7 @@ export function AdminDashboardClient({
                         data.configStatus.mfApiKeySet ? "text-emerald-600" : "text-amber-600"
                       }`}
                     />
-                    {data.configStatus.mfApiKeySet ? "Configured" : "Dry-run (unset)"}
+                    {data.configStatus.mfApiKeySet ? "Configured" : "Dry-run"}
                   </p>
                 </div>
                 <div className="rounded-xl bg-[#FAF7F2] border border-[#EFE9DF] p-3">
@@ -1198,6 +1461,17 @@ export function AdminDashboardClient({
                       }`}
                     />
                     {data.configStatus.webhookSecretSet ? "Configured" : "Missing"}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-[#FAF7F2] border border-[#EFE9DF] p-3">
+                  <span className="text-[#78716C]">Razorpay Keys</span>
+                  <p className="mt-1 font-semibold flex items-center gap-1">
+                    <CheckCircle2
+                      className={`h-3.5 w-3.5 ${
+                        data.configStatus.razorpaySet ? "text-emerald-600" : "text-amber-600"
+                      }`}
+                    />
+                    {data.configStatus.razorpaySet ? "Live Checkout" : "Test Dry-run"}
                   </p>
                 </div>
                 <div className="rounded-xl bg-[#FAF7F2] border border-[#EFE9DF] p-3">

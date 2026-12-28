@@ -8,6 +8,7 @@ export interface SeedVariant {
   colorName: string;
   colorHex: string;
   priceInr: number;
+  costPriceInr?: number;
   inStock: boolean;
 }
 
@@ -54,6 +55,7 @@ export const SEED_PRODUCTS: SeedProduct[] = [
         colorName: "Snow White",
         colorHex: "#FFFFFF",
         priceInr: 449,
+        costPriceInr: 185,
         inStock: true,
       },
       {
@@ -63,6 +65,7 @@ export const SEED_PRODUCTS: SeedProduct[] = [
         colorName: "Ruby Rim",
         colorHex: "#B91C1C",
         priceInr: 499,
+        costPriceInr: 210,
         inStock: true,
       },
       {
@@ -72,6 +75,7 @@ export const SEED_PRODUCTS: SeedProduct[] = [
         colorName: "Matte Black",
         colorHex: "#18181B",
         priceInr: 599,
+        costPriceInr: 265,
         inStock: true,
       },
     ],
@@ -100,6 +104,7 @@ export const SEED_PRODUCTS: SeedProduct[] = [
         colorName: "Obsidian Black",
         colorHex: "#111827",
         priceInr: 799,
+        costPriceInr: 390,
         inStock: true,
       },
       {
@@ -109,6 +114,7 @@ export const SEED_PRODUCTS: SeedProduct[] = [
         colorName: "Obsidian Black",
         colorHex: "#111827",
         priceInr: 799,
+        costPriceInr: 390,
         inStock: true,
       },
       {
@@ -118,6 +124,7 @@ export const SEED_PRODUCTS: SeedProduct[] = [
         colorName: "Warm Ivory",
         colorHex: "#FAF5EE",
         priceInr: 799,
+        costPriceInr: 390,
         inStock: true,
       },
       {
@@ -127,6 +134,7 @@ export const SEED_PRODUCTS: SeedProduct[] = [
         colorName: "Sage Mist",
         colorHex: "#4D7C6F",
         priceInr: 829,
+        costPriceInr: 410,
         inStock: true,
       },
     ],
@@ -155,6 +163,7 @@ export const SEED_PRODUCTS: SeedProduct[] = [
         colorName: "Midnight Navy",
         colorHex: "#1E293B",
         priceInr: 1499,
+        costPriceInr: 760,
         inStock: true,
       },
       {
@@ -164,6 +173,7 @@ export const SEED_PRODUCTS: SeedProduct[] = [
         colorName: "Midnight Navy",
         colorHex: "#1E293B",
         priceInr: 1499,
+        costPriceInr: 760,
         inStock: true,
       },
       {
@@ -173,6 +183,7 @@ export const SEED_PRODUCTS: SeedProduct[] = [
         colorName: "Charcoal Slate",
         colorHex: "#374151",
         priceInr: 1549,
+        costPriceInr: 790,
         inStock: true,
       },
     ],
@@ -201,6 +212,7 @@ export const SEED_PRODUCTS: SeedProduct[] = [
         colorName: "Smoked Walnut",
         colorHex: "#5C3A21",
         priceInr: 899,
+        costPriceInr: 410,
         inStock: true,
       },
       {
@@ -210,6 +222,7 @@ export const SEED_PRODUCTS: SeedProduct[] = [
         colorName: "Honey Oak",
         colorHex: "#B68450",
         priceInr: 1149,
+        costPriceInr: 520,
         inStock: true,
       },
     ],
@@ -238,6 +251,7 @@ export const SEED_PRODUCTS: SeedProduct[] = [
         colorName: "Walnut Brass",
         colorHex: "#6B4423",
         priceInr: 349,
+        costPriceInr: 140,
         inStock: true,
       },
       {
@@ -247,6 +261,7 @@ export const SEED_PRODUCTS: SeedProduct[] = [
         colorName: "Anodized Black",
         colorHex: "#1F2937",
         priceInr: 379,
+        costPriceInr: 155,
         inStock: true,
       },
     ],
@@ -275,6 +290,7 @@ export const SEED_PRODUCTS: SeedProduct[] = [
         colorName: "Snow White",
         colorHex: "#FFFFFF",
         priceInr: 849,
+        costPriceInr: 370,
         inStock: true,
       },
       {
@@ -284,6 +300,7 @@ export const SEED_PRODUCTS: SeedProduct[] = [
         colorName: "Gold Rim",
         colorHex: "#D97706",
         priceInr: 949,
+        costPriceInr: 420,
         inStock: true,
       },
     ],

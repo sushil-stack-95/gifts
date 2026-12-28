@@ -11,9 +11,12 @@ export interface CartCustomization {
   photoWidth: number;
   photoHeight: number;
   photoResolutionOk: boolean;
+  photoZoom?: number;
+  photoCrop?: "rounded" | "circle" | "square";
   giftWrap: boolean;
   greetingCardMessage: string;
   printReadySpec: string;
+  printReadyExportUrl?: string | null;
 }
 
 export interface CartItem {

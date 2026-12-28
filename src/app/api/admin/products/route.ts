@@ -17,6 +17,7 @@ interface VariantInput {
   colorName: string;
   colorHex: string;
   priceInr: number;
+  costPriceInr?: number;
   inStock?: boolean;
 }
 
@@ -113,6 +114,7 @@ export async function POST(request: NextRequest) {
             colorName: v.colorName.trim() || "Classic",
             colorHex: v.colorHex.trim() || "#FFFFFF",
             priceInr: Math.max(1, Math.round(Number(v.priceInr) || basePriceInr)),
+            costPriceInr: Math.max(1, Math.round(Number(v.costPriceInr) || basePriceInr * 0.5)),
             inStock: v.inStock ?? true,
           })),
         },

@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   CreditCard,
   Gift,
+  KeyRound,
   Loader2,
   MapPin,
   ShieldCheck,
@@ -26,6 +27,12 @@ interface CourierQuote {
   price_inr: number;
   estimated_days: number;
   rating: number;
+}
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, unknown>) => { open: () => void };
+  }
 }
 
 export default function CartPage() {
@@ -48,6 +55,14 @@ export default function CartPage() {
   const [line2, setLine2] = useState("");
   const [city, setCity] = useState("Mumbai");
   const [state, setState] = useState("Maharashtra");
+
+  // COD 4-digit OTP state
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState("");
+  const [otpVerified, setOtpVerified] = useState(false);
+  const [dryRunOtpHint, setDryRunOtpHint] = useState<string | null>(null);
+  const [otpBusy, setOtpBusy] = useState(false);
+  const [otpError, setOtpError] = useState<string | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -108,49 +123,191 @@ export default function CartPage() {
   const grandTotalInr = subtotalInr + giftWrapFeeInr + shippingInr;
   const isBulkOrder = totalCount > 25;
 
+  const handleSendOtp = async () => {
+    setOtpError(null);
+    setOtpBusy(true);
+    try {
+      const res = await fetch("/api/otp/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: customerPhone }),
+      });
+      const data = (await res.json()) as {
+        sent?: boolean;
+        dryRunOtp?: string;
+        error?: string;
+      };
+      if (!res.ok) throw new Error(data.error || "Failed to send OTP");
+      setOtpSent(true);
+      setOtpVerified(false);
+      setDryRunOtpHint(data.dryRunOtp || null);
+    } catch (err) {
+      setOtpError(err instanceof Error ? err.message : "OTP error");
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
+  const handleVerifyOtp = async () => {
+    setOtpError(null);
+    setOtpBusy(true);
+    try {
+      const res = await fetch("/api/otp/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: customerPhone, code: otpCode }),
+      });
+      const data = (await res.json()) as { verified?: boolean; error?: string };
+      if (!res.ok || !data.verified) throw new Error(data.error || "Invalid OTP");
+      setOtpVerified(true);
+    } catch (err) {
+      setOtpError(err instanceof Error ? err.message : "OTP verification failed");
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
+  const loadRazorpaySdk = async (): Promise<boolean> => {
+    if (window.Razorpay) return true;
+    return new Promise((resolve) => {
+      const script = document.createElement("script");
+      script.src = "https://checkout.razorpay.com/v1/checkout.js";
+      script.onload = () => resolve(true);
+      script.onerror = () => resolve(false);
+      document.body.appendChild(script);
+    });
+  };
+
   const handlePlaceOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError(null);
     setSubmitting(true);
 
+    const payload = {
+      paymentMethod,
+      courierRule,
+      customerName,
+      customerPhone,
+      customerEmail,
+      shippingAddress: { line1, line2, city, state, pincode },
+      items: items.map((item) => ({
+        sku: item.sku,
+        quantity: item.quantity,
+        customization: item.customization,
+      })),
+    };
+
     try {
-      const res = await fetch("/api/orders", {
+      // COD or Bulk (>25) uses direct /api/orders flow
+      if (paymentMethod === "cod" || isBulkOrder) {
+        const res = await fetch("/api/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = (await res.json()) as { order?: { orderRef: string }; error?: string };
+        if (data.order?.orderRef) {
+          clearCart();
+          router.push(`/orders/${encodeURIComponent(data.order.orderRef)}`);
+          return;
+        }
+        throw new Error(data.error || "Order submission failed");
+      }
+
+      // Prepaid: Initialize Razorpay Order first
+      const initRes = await fetch("/api/payments/razorpay/order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          paymentMethod,
-          courierRule,
-          customerName,
-          customerPhone,
-          customerEmail,
-          shippingAddress: {
-            line1,
-            line2,
-            city,
-            state,
-            pincode,
-          },
-          items: items.map((item) => ({
-            sku: item.sku,
-            quantity: item.quantity,
-            customization: item.customization,
-          })),
-        }),
+        body: JSON.stringify(payload),
       });
-
-      const data = (await res.json()) as {
+      const initData = (await initRes.json()) as {
+        orderRef?: string;
+        razorpayOrderId?: string;
+        amountPaise?: number;
+        currency?: string;
+        keyId?: string;
+        dryRun?: boolean;
         order?: { orderRef: string };
+        bulkReviewRequired?: boolean;
         error?: string;
-        code?: string;
       };
 
-      if (data.order?.orderRef) {
+      if (initData.bulkReviewRequired && initData.order?.orderRef) {
         clearCart();
-        router.push(`/orders/${encodeURIComponent(data.order.orderRef)}`);
+        router.push(`/orders/${encodeURIComponent(initData.order.orderRef)}`);
         return;
       }
 
-      throw new Error(data.error || "Order submission failed");
+      if (!initRes.ok || !initData.orderRef || !initData.razorpayOrderId) {
+        throw new Error(initData.error || "Could not initialize payment");
+      }
+
+      const verifyAndRedirect = async (rzpPayload?: {
+        razorpay_order_id?: string;
+        razorpay_payment_id?: string;
+        razorpay_signature?: string;
+      }) => {
+        const verifyRes = await fetch("/api/payments/razorpay/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            orderRef: initData.orderRef,
+            ...rzpPayload,
+          }),
+        });
+        const verifyData = (await verifyRes.json()) as {
+          order?: { orderRef: string };
+          error?: string;
+        };
+        if (verifyData.order?.orderRef) {
+          clearCart();
+          router.push(`/orders/${encodeURIComponent(verifyData.order.orderRef)}`);
+          return;
+        }
+        throw new Error(verifyData.error || "Payment verification failed");
+      };
+
+      if (initData.dryRun) {
+        await verifyAndRedirect({ razorpay_order_id: initData.razorpayOrderId });
+        return;
+      }
+
+      const loaded = await loadRazorpaySdk();
+      if (!loaded || !window.Razorpay) {
+        throw new Error("Could not load Razorpay Checkout SDK.");
+      }
+
+      await new Promise<void>((resolve, reject) => {
+        const rzp = new window.Razorpay!({
+          key: initData.keyId,
+          amount: initData.amountPaise,
+          currency: initData.currency || "INR",
+          name: "Vibears Gifts",
+          description: `Custom Gift Order ${initData.orderRef}`,
+          order_id: initData.razorpayOrderId,
+          prefill: {
+            name: customerName,
+            email: customerEmail,
+            contact: customerPhone,
+          },
+          handler: async (response: {
+            razorpay_order_id: string;
+            razorpay_payment_id: string;
+            razorpay_signature: string;
+          }) => {
+            try {
+              await verifyAndRedirect(response);
+              resolve();
+            } catch (err) {
+              reject(err);
+            }
+          },
+          modal: {
+            ondismiss: () => reject(new Error("Payment cancelled by user.")),
+          },
+        });
+        rzp.open();
+      });
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : "Could not complete checkout");
     } finally {
@@ -170,7 +327,7 @@ export default function CartPage() {
           customizer studio.
         </p>
         <Link
-          href="/#catalog"
+          href="/catalog"
           className="inline-flex items-center gap-2 rounded-full bg-[#C2410C] px-6 py-3 text-sm font-semibold text-white hover:bg-[#9A3412]"
         >
           Browse Gift Catalog
@@ -185,13 +342,13 @@ export default function CartPage() {
       <div className="mb-8 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-widest text-[#C2410C]">
-            Checkout & Live Courier Quotes
+            Checkout &amp; Live Courier Quotes
           </p>
           <h1 className="font-serif text-3xl font-bold text-[#1C1917]">
             Review Custom Gifts ({totalCount})
           </h1>
         </div>
-        <Link href="/#catalog" className="text-xs font-semibold text-[#C2410C] hover:underline">
+        <Link href="/catalog" className="text-xs font-semibold text-[#C2410C] hover:underline">
           + Customize another gift
         </Link>
       </div>
@@ -254,14 +411,14 @@ export default function CartPage() {
                       <span className="rounded-full bg-[#FAF7F2] border border-[#E7E0D6] px-2.5 py-0.5 font-mono text-[#57534E]">
                         {item.customization.printReadySpec}
                       </span>
+                      {item.customization.printReadyExportUrl && (
+                        <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-700">
+                          300 DPI File Ready
+                        </span>
+                      )}
                       {item.customization.giftWrap && (
                         <span className="rounded-full bg-[#FFF7ED] px-2.5 py-0.5 font-semibold text-[#C2410C]">
                           + Gift Wrap (₹{GIFT_WRAP_PRICE_INR})
-                        </span>
-                      )}
-                      {item.customization.greetingCardMessage && (
-                        <span className="rounded-full bg-[#F5EFE6] px-2.5 py-0.5 text-[#57534E]">
-                          Greeting Card Included
                         </span>
                       )}
                     </div>
@@ -355,12 +512,13 @@ export default function CartPage() {
                   value={paymentMethod}
                   onChange={(e) => {
                     setPaymentMethod(e.target.value as "prepaid" | "cod");
+                    setOtpVerified(false);
                     if (/^\d{6}$/.test(pincode)) setLoadingQuotes(true);
                   }}
                   className="w-full rounded-xl border border-[#D6CFC4] bg-white px-3 py-2 text-sm focus:border-[#C2410C] focus:outline-none"
                 >
-                  <option value="prepaid">Prepaid (UPI / Card)</option>
-                  <option value="cod">Cash on Delivery (COD)</option>
+                  <option value="prepaid">Prepaid (Razorpay UPI / Card)</option>
+                  <option value="cod">Cash on Delivery (COD + OTP)</option>
                 </select>
               </div>
 
@@ -430,14 +588,14 @@ export default function CartPage() {
           </div>
         </div>
 
-        {/* Right: Shipping Details & Checkout */}
+        {/* Right: Shipping Details, COD OTP & Razorpay Checkout */}
         <div className="lg:col-span-5">
           <form
             onSubmit={handlePlaceOrder}
             className="rounded-3xl border border-[#E7E0D6] bg-white p-6 shadow-sm space-y-4"
           >
             <h2 className="font-serif text-xl font-bold text-[#1C1917]">
-              Shipping & Order Confirmation
+              Shipping &amp; Order Confirmation
             </h2>
 
             <div className="grid gap-3">
@@ -455,7 +613,10 @@ export default function CartPage() {
                   type="tel"
                   placeholder="10-digit WhatsApp / Phone"
                   value={customerPhone}
-                  onChange={(e) => setCustomerPhone(e.target.value)}
+                  onChange={(e) => {
+                    setCustomerPhone(e.target.value);
+                    setOtpVerified(false);
+                  }}
                   className="w-full rounded-xl border border-[#D6CFC4] px-3.5 py-2.5 text-sm focus:border-[#C2410C] focus:outline-none"
                 />
                 <input
@@ -502,6 +663,64 @@ export default function CartPage() {
               </div>
             </div>
 
+            {/* COD Phone OTP Verification Panel */}
+            {paymentMethod === "cod" && !isBulkOrder && (
+              <div className="rounded-2xl border border-[#DFCBB2] bg-[#FAF7F2] p-4 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-[#1C1917] flex items-center gap-1.5">
+                    <KeyRound className="h-4 w-4 text-[#C2410C]" />
+                    COD Verification (4-Digit OTP)
+                  </span>
+                  {otpVerified && (
+                    <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 font-semibold text-emerald-800">
+                      Verified
+                    </span>
+                  )}
+                </div>
+
+                {!otpVerified && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={otpBusy || customerPhone.replace(/\D/g, "").length < 10}
+                      onClick={handleSendOtp}
+                      className="rounded-full bg-[#1C1917] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#C2410C] disabled:opacity-50 cursor-pointer"
+                    >
+                      {otpSent ? "Resend OTP" : "Send COD OTP"}
+                    </button>
+
+                    {otpSent && (
+                      <>
+                        <input
+                          type="text"
+                          maxLength={4}
+                          placeholder="4-digit OTP"
+                          value={otpCode}
+                          onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ""))}
+                          className="w-28 rounded-full border border-[#D6CFC4] bg-white px-3 py-1.5 text-center font-mono text-xs"
+                        />
+                        <button
+                          type="button"
+                          disabled={otpBusy || otpCode.length !== 4}
+                          onClick={handleVerifyOtp}
+                          className="rounded-full bg-[#C2410C] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#9A3412] disabled:opacity-50 cursor-pointer"
+                        >
+                          Verify
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                {dryRunOtpHint && !otpVerified && (
+                  <p className="font-mono text-[11px] text-[#9A3412]">
+                    Test Mode OTP Preview: <strong>{dryRunOtpHint}</strong>
+                  </p>
+                )}
+                {otpError && <p className="text-red-600 font-medium">{otpError}</p>}
+              </div>
+            )}
+
             <div className="border-t border-[#F2ECE3] pt-4 space-y-2 text-sm">
               <div className="flex justify-between text-[#57534E]">
                 <span>Gift Items Subtotal</span>
@@ -531,13 +750,13 @@ export default function CartPage() {
 
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || (paymentMethod === "cod" && !isBulkOrder && !otpVerified)}
               className="flex w-full items-center justify-center gap-2 rounded-full bg-[#C2410C] px-6 py-3.5 text-sm font-semibold text-white shadow-md hover:bg-[#9A3412] disabled:opacity-60 transition-colors cursor-pointer"
             >
               {submitting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Submitting Idempotent Order...
+                  Processing Secure Order...
                 </>
               ) : isBulkOrder ? (
                 <>Submit Corporate Bulk Review</>
@@ -545,8 +764,8 @@ export default function CartPage() {
                 <>
                   <CreditCard className="h-4 w-4" />
                   {paymentMethod === "prepaid"
-                    ? `Confirm & Pay ₹${grandTotalInr}`
-                    : `Place COD Order (₹${grandTotalInr})`}
+                    ? `Pay ₹${grandTotalInr} via Razorpay`
+                    : `Place Verified COD Order (₹${grandTotalInr})`}
                 </>
               )}
             </button>
@@ -554,7 +773,7 @@ export default function CartPage() {
             <div className="flex items-center justify-center gap-4 text-[11px] text-[#78716C] pt-1">
               <span className="flex items-center gap-1">
                 <ShieldCheck className="h-3.5 w-3.5 text-[#047857]" />
-                Idempotent order_ref
+                HMAC Verified Checkout
               </span>
               <span className="flex items-center gap-1">
                 <CheckCircle2 className="h-3.5 w-3.5 text-[#047857]" />

@@ -10,8 +10,11 @@ import {
   Download,
   Gift,
   ImagePlus,
+  Loader2,
+  MapPin,
   ShoppingBag,
   Sparkles,
+  Truck,
   Type,
   Wand2,
 } from "lucide-react";
@@ -33,6 +36,33 @@ const TEXT_COLORS = [
   { name: "Midnight Navy", hex: "#1E3A8A" },
 ];
 
+const OCCASION_PRESETS = [
+  {
+    label: "Birthday Wish",
+    name: "Happy Birthday, Priya!",
+    quote: "May every sip & moment bring joy in 2026",
+    card: "Wishing you an unforgettable birthday filled with laughter and warmth!",
+  },
+  {
+    label: "Couple Milestone",
+    name: "Aarav & Diya",
+    quote: "Forever Begins Today • Est. 2026",
+    card: "Here is to every adventure ahead of you two. Happy Anniversary!",
+  },
+  {
+    label: "Corporate Welcome",
+    name: "Welcome to the Team",
+    quote: "Crafted with pride • Excellence Everyday",
+    card: "Thrilled to have you onboard—wishing you great milestones ahead!",
+  },
+  {
+    label: "Festive Blessing",
+    name: "Shubh Deepavali",
+    quote: "Light, warmth & prosperity to your home",
+    card: "Sending warm festive wishes to you and your entire family!",
+  },
+];
+
 export function GiftCustomizer({ product }: { product: CatalogProduct }) {
   const router = useRouter();
   const { addItem } = useCart();
@@ -46,6 +76,8 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
   );
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [photoDims, setPhotoDims] = useState({ width: 0, height: 0 });
+  const [photoZoom, setPhotoZoom] = useState(1);
+  const [photoCrop, setPhotoCrop] = useState<"rounded" | "circle" | "square">("rounded");
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
@@ -54,7 +86,14 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
     "Wishing you a joyful celebration filled with warmth!"
   );
   const [quantity, setQuantity] = useState(1);
+  const [savingToCart, setSavingToCart] = useState(false);
   const [addedBanner, setAddedBanner] = useState(false);
+
+  // Quick product-page delivery pincode check
+  const [pinInput, setPinInput] = useState("");
+  const [pinLoading, setPinLoading] = useState(false);
+  const [pinSummary, setPinSummary] = useState<string | null>(null);
+  const [pinError, setPinError] = useState<string | null>(null);
 
   const selectedVariant =
     product.variants.find((v) => v.sku === selectedSku) || product.variants[0];
@@ -68,6 +107,45 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
     !photoUrl ||
     (photoDims.width >= minRecommendedW && photoDims.height >= minRecommendedH);
 
+  const cropClass =
+    photoCrop === "circle"
+      ? "rounded-full"
+      : photoCrop === "square"
+        ? "rounded-none"
+        : "rounded-md";
+
+  const handleCheckPincode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = pinInput.replace(/\D/g, "");
+    if (!/^\d{6}$/.test(cleaned)) {
+      setPinError("Enter a valid 6-digit pincode.");
+      setPinSummary(null);
+      return;
+    }
+    setPinLoading(true);
+    setPinError(null);
+    try {
+      const res = await fetch(`/api/couriers?pincode=${cleaned}&payment_method=prepaid`);
+      const data = (await res.json()) as {
+        couriers?: Array<{ courier_name: string; price_inr: number; estimated_days: number }>;
+        error?: string;
+      };
+      if (!res.ok || !data.couriers?.length) {
+        throw new Error(data.error || "Not serviceable for this pincode.");
+      }
+      const fastest = [...data.couriers].sort((a, b) => a.estimated_days - b.estimated_days)[0];
+      const cheapest = [...data.couriers].sort((a, b) => a.price_inr - b.price_inr)[0];
+      setPinSummary(
+        `Deliverable to ${cleaned}: Fastest ${fastest.estimated_days}d (${fastest.courier_name} ₹${fastest.price_inr}) • Economy ${cheapest.estimated_days}d (₹${cheapest.price_inr})`
+      );
+    } catch (err) {
+      setPinError(err instanceof Error ? err.message : "Could not check pincode");
+      setPinSummary(null);
+    } finally {
+      setPinLoading(false);
+    }
+  };
+
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -75,7 +153,6 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
     setUploading(true);
 
     try {
-      // Read natural image dimensions in browser for 300 DPI readiness check
       const objectUrl = URL.createObjectURL(file);
       const dims = await new Promise<{ width: number; height: number }>((resolve) => {
         const img = new Image();
@@ -108,14 +185,13 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
     }
   };
 
-  const handleExport300Dpi = async () => {
+  const renderCompositeCanvas = async (): Promise<HTMLCanvasElement | null> => {
     const canvas = document.createElement("canvas");
     canvas.width = product.printWidthPx;
     canvas.height = product.printHeightPx;
     const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    if (!ctx) return null;
 
-    // Background matched to print surface
     ctx.fillStyle = isLaser ? "#D7B892" : selectedVariant?.colorHex || "#FFFFFF";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
@@ -124,15 +200,36 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
         const img = new Image();
         img.crossOrigin = "anonymous";
         img.onload = () => {
-          const boxW = Math.round(canvas.width * 0.52);
-          const boxH = Math.round(canvas.height * 0.52);
+          const boxW = Math.round(canvas.width * 0.5);
+          const boxH = Math.round(canvas.height * 0.5);
           const x = Math.round((canvas.width - boxW) / 2);
           const y = Math.round(canvas.height * 0.1);
+
+          ctx.save();
+          if (photoCrop === "circle") {
+            const r = Math.min(boxW, boxH) / 2;
+            ctx.beginPath();
+            ctx.arc(x + boxW / 2, y + boxH / 2, r, 0, Math.PI * 2);
+            ctx.clip();
+          } else if (photoCrop === "rounded") {
+            ctx.beginPath();
+            ctx.roundRect(x, y, boxW, boxH, 28);
+            ctx.clip();
+          } else {
+            ctx.beginPath();
+            ctx.rect(x, y, boxW, boxH);
+            ctx.clip();
+          }
+
           if (isLaser) {
             ctx.filter = "grayscale(100%) contrast(150%)";
           }
-          ctx.drawImage(img, x, y, boxW, boxH);
-          ctx.filter = "none";
+          const drawW = boxW * photoZoom;
+          const drawH = boxH * photoZoom;
+          const drawX = x - (drawW - boxW) / 2;
+          const drawY = y - (drawH - boxH) / 2;
+          ctx.drawImage(img, drawX, drawY, drawW, drawH);
+          ctx.restore();
           resolve();
         };
         img.onerror = () => resolve();
@@ -149,7 +246,12 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
     const quoteSize = Math.round(canvas.height * 0.046);
     ctx.font = `italic ${quoteSize}px ${fontFamily}`;
     ctx.fillText(quote || "", canvas.width / 2, Math.round(canvas.height * 0.84));
+    return canvas;
+  };
 
+  const handleExport300Dpi = async () => {
+    const canvas = await renderCompositeCanvas();
+    if (!canvas) return;
     const dataUrl = canvas.toDataURL("image/png");
     const link = document.createElement("a");
     link.download = `${selectedVariant?.sku || product.slug}-300dpi.png`;
@@ -157,8 +259,34 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
     link.click();
   };
 
-  const handleAddToCart = (goToCart: boolean) => {
+  const handleAddToCart = async (goToCart: boolean) => {
     if (!selectedVariant) return;
+    setSavingToCart(true);
+    let printReadyExportUrl: string | null = null;
+
+    try {
+      const canvas = await renderCompositeCanvas();
+      if (canvas) {
+        const blob = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob((b) => resolve(b), "image/png")
+        );
+        if (blob) {
+          const form = new FormData();
+          form.append("file", blob, `${selectedVariant.sku}-300dpi.png`);
+          form.append("purpose", "print");
+          const uploadRes = await fetch("/api/uploads", { method: "POST", body: form });
+          if (uploadRes.ok) {
+            const uploaded = (await uploadRes.json()) as { url?: string };
+            printReadyExportUrl = uploaded.url || null;
+          }
+        }
+      }
+    } catch {
+      // Non-fatal: still allow adding to cart with source customization metadata
+    } finally {
+      setSavingToCart(false);
+    }
+
     addItem({
       productSlug: product.slug,
       productName: product.name,
@@ -177,9 +305,12 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
         photoWidth: photoDims.width,
         photoHeight: photoDims.height,
         photoResolutionOk,
+        photoZoom,
+        photoCrop,
         giftWrap,
         greetingCardMessage,
         printReadySpec: `${product.printWidthPx}x${product.printHeightPx}@${product.printDpi}dpi`,
+        printReadyExportUrl,
       },
     });
     if (goToCart) {
@@ -219,7 +350,6 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
               </button>
             </div>
 
-            {/* Dynamic Mockup Canvas */}
             <motion.div
               layout
               className="my-6 relative flex min-h-[380px] items-center justify-center rounded-2xl bg-[#FAF7F2] border border-[#EFE9DF] p-6 overflow-hidden"
@@ -227,7 +357,6 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
               {isMug ? (
                 <div className="relative flex items-center justify-center">
                   <svg viewBox="0 0 340 250" className="w-80 h-60 drop-shadow-md">
-                    {/* Mug Handle */}
                     <path
                       d="M245 70 C295 70, 295 180, 245 180"
                       fill="none"
@@ -235,7 +364,6 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
                       strokeWidth="22"
                       strokeLinecap="round"
                     />
-                    {/* Mug Body */}
                     <rect
                       x="55"
                       y="38"
@@ -256,18 +384,20 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
                       strokeWidth="2"
                     />
                   </svg>
-                  {/* Live Print Safe Zone Overlay */}
                   <div className="absolute inset-0 flex items-center justify-center pr-12 pt-3">
                     <div className="w-40 h-32 rounded-lg border border-dashed border-[#C2410C]/60 bg-white/75 backdrop-blur-[1px] p-2.5 flex flex-col items-center justify-center text-center overflow-hidden">
                       {photoUrl && (
-                        <NextImage
-                          src={photoUrl}
-                          alt="Custom upload preview"
-                          width={56}
-                          height={56}
-                          unoptimized
-                          className="mb-1.5 h-14 w-14 rounded-md object-cover border border-black/10"
-                        />
+                        <div className={`mb-1.5 h-14 w-14 overflow-hidden border border-black/10 ${cropClass}`}>
+                          <NextImage
+                            src={photoUrl}
+                            alt="Custom upload preview"
+                            width={56}
+                            height={56}
+                            unoptimized
+                            className="h-full w-full object-cover transition-transform"
+                            style={{ transform: `scale(${photoZoom})` }}
+                          />
+                        </div>
                       )}
                       <p
                         className="text-sm font-bold leading-tight truncate max-w-full"
@@ -295,14 +425,17 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
                 >
                   <div className="w-full h-full rounded-xl border border-dashed border-amber-200/40 p-4 flex flex-col items-center justify-center">
                     {photoUrl && (
-                      <NextImage
-                        src={photoUrl}
-                        alt="Engraved upload preview"
-                        width={64}
-                        height={64}
-                        unoptimized
-                        className="mb-2 h-16 w-16 rounded-md object-cover grayscale contrast-150 opacity-85 mix-blend-multiply border border-amber-900/40"
-                      />
+                      <div className={`mb-2 h-16 w-16 overflow-hidden border border-amber-900/40 ${cropClass}`}>
+                        <NextImage
+                          src={photoUrl}
+                          alt="Engraved upload preview"
+                          width={64}
+                          height={64}
+                          unoptimized
+                          className="h-full w-full object-cover grayscale contrast-150 opacity-85 mix-blend-multiply transition-transform"
+                          style={{ transform: `scale(${photoZoom})` }}
+                        />
+                      </div>
                     )}
                     <p
                       className="text-xl font-bold tracking-wide drop-shadow-[0_1px_0_rgba(255,255,255,0.2)]"
@@ -322,7 +455,6 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
                   </div>
                 </div>
               ) : (
-                /* Apparel DTG & Embroidery Live Silhouette */
                 <div className="relative flex items-center justify-center">
                   <svg viewBox="0 0 320 290" className="w-76 h-72 drop-shadow-md">
                     <path
@@ -336,14 +468,17 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
                   <div className="absolute inset-0 flex items-center justify-center pt-4">
                     <div className="w-32 h-36 rounded-lg border border-dashed border-[#C2410C]/80 bg-white/10 backdrop-blur-[1px] p-2 flex flex-col items-center justify-center text-center overflow-hidden">
                       {photoUrl && (
-                        <NextImage
-                          src={photoUrl}
-                          alt="Apparel print preview"
-                          width={64}
-                          height={64}
-                          unoptimized
-                          className="mb-1.5 h-16 w-16 rounded object-cover border border-white/25"
-                        />
+                        <div className={`mb-1.5 h-16 w-16 overflow-hidden border border-white/25 ${cropClass}`}>
+                          <NextImage
+                            src={photoUrl}
+                            alt="Apparel print preview"
+                            width={64}
+                            height={64}
+                            unoptimized
+                            className="h-full w-full object-cover transition-transform"
+                            style={{ transform: `scale(${photoZoom})` }}
+                          />
+                        </div>
                       )}
                       <p
                         className="text-xs font-bold leading-tight truncate max-w-full"
@@ -397,6 +532,41 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
             </div>
           </div>
 
+          {/* Quick Pincode Delivery Estimator */}
+          <form
+            onSubmit={handleCheckPincode}
+            className="rounded-2xl border border-[#E7E0D6] bg-white p-4 space-y-2"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[#1C1917] flex items-center gap-1.5">
+                <Truck className="h-4 w-4 text-[#C2410C]" />
+                Check Delivery Speed to Your Pincode
+              </span>
+              <div className="flex items-center gap-2">
+                <div className="relative">
+                  <MapPin className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#78716C]" />
+                  <input
+                    type="text"
+                    maxLength={6}
+                    placeholder="e.g. 400001"
+                    value={pinInput}
+                    onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ""))}
+                    className="w-32 rounded-full border border-[#D6CFC4] py-1.5 pl-7 pr-3 font-mono text-xs focus:border-[#C2410C] focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={pinLoading}
+                  className="rounded-full bg-[#1C1917] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#C2410C] cursor-pointer"
+                >
+                  {pinLoading ? "..." : "Check"}
+                </button>
+              </div>
+            </div>
+            {pinSummary && <p className="text-xs font-medium text-[#047857]">{pinSummary}</p>}
+            {pinError && <p className="text-xs font-medium text-red-600">{pinError}</p>}
+          </form>
+
           {/* Variant Selector */}
           <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 space-y-3">
             <label className="block text-xs font-semibold uppercase tracking-wider text-[#44403C]">
@@ -422,7 +592,9 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
                         className="h-5 w-5 rounded-full border border-black/20 shrink-0"
                         style={{ backgroundColor: variant.colorHex }}
                       />
-                      <span className="font-semibold text-[#1C1917]">{variant.label}</span>
+                      <span className="font-semibold text-[#1C1917]">
+                        {variant.label} {!variant.inStock ? "(Out of Stock)" : ""}
+                      </span>
                     </span>
                     <span className="font-mono font-semibold text-[#44403C]">
                       ₹{variant.priceInr}
@@ -433,11 +605,33 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
             </div>
           </div>
 
-          {/* Text, Font & Color Controls */}
+          {/* Text, Occasion Presets, Font & Color Controls */}
           <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 space-y-4">
             <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#44403C]">
               <Type className="h-4 w-4 text-[#C2410C]" />
               2. Personalize Name, Quote & Typography
+            </div>
+
+            <div>
+              <span className="block text-[11px] font-medium text-[#78716C] mb-1.5">
+                1-Click Occasion Templates:
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {OCCASION_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => {
+                      setCustomName(preset.name);
+                      setQuote(preset.quote);
+                      setGreetingCardMessage(preset.card);
+                    }}
+                    className="rounded-full border border-[#DFCBB2] bg-[#FAF7F2] px-3 py-1 text-[11px] font-semibold text-[#9A3412] hover:bg-[#EFE2D0] cursor-pointer"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
@@ -511,7 +705,7 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
             )}
           </div>
 
-          {/* Photo Upload + 300 DPI Validator */}
+          {/* Photo Upload + Zoom/Crop + 300 DPI Validator */}
           <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 space-y-3">
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#44403C]">
@@ -524,6 +718,7 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
                   onClick={() => {
                     setPhotoUrl(null);
                     setPhotoDims({ width: 0, height: 0 });
+                    setPhotoZoom(1);
                   }}
                   className="text-xs font-medium text-[#C2410C] hover:underline cursor-pointer"
                 >
@@ -553,32 +748,70 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
             )}
 
             {photoUrl && (
-              <div
-                className={`flex items-start gap-2 rounded-xl p-3 text-xs ${
-                  photoResolutionOk
-                    ? "bg-[#ECFDF5] text-[#065F46]"
-                    : "bg-[#FFFBEB] text-[#92400E]"
-                }`}
-              >
-                {photoResolutionOk ? (
-                  <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
-                ) : (
-                  <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
-                )}
-                <div>
-                  <p className="font-semibold">
-                    {photoResolutionOk
-                      ? `Print-Ready Resolution (${photoDims.width}×${photoDims.height} px)`
-                      : `Low-Resolution Photo (${photoDims.width}×${photoDims.height} px)`}
-                  </p>
-                  {!photoResolutionOk && (
-                    <p className="mt-0.5">
-                      For 300 DPI Design Verification, upload an image at least {minRecommendedW}×
-                      {minRecommendedH} px to avoid print softness.
-                    </p>
-                  )}
+              <>
+                <div className="grid gap-3 sm:grid-cols-2 rounded-xl bg-[#FAF7F2] border border-[#EFE9DF] p-3 text-xs">
+                  <div>
+                    <span className="block font-medium text-[#44403C] mb-1">
+                      Zoom ({photoZoom.toFixed(1)}×)
+                    </span>
+                    <input
+                      type="range"
+                      min={1}
+                      max={2.2}
+                      step={0.1}
+                      value={photoZoom}
+                      onChange={(e) => setPhotoZoom(Number(e.target.value))}
+                      className="w-full accent-[#C2410C]"
+                    />
+                  </div>
+                  <div>
+                    <span className="block font-medium text-[#44403C] mb-1">Frame Shape</span>
+                    <div className="flex gap-1.5">
+                      {(["rounded", "circle", "square"] as const).map((shape) => (
+                        <button
+                          key={shape}
+                          type="button"
+                          onClick={() => setPhotoCrop(shape)}
+                          className={`rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize cursor-pointer ${
+                            photoCrop === shape
+                              ? "bg-[#1C1917] text-white"
+                              : "border border-[#D6CFC4] bg-white text-[#44403C]"
+                          }`}
+                        >
+                          {shape}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
-              </div>
+
+                <div
+                  className={`flex items-start gap-2 rounded-xl p-3 text-xs ${
+                    photoResolutionOk
+                      ? "bg-[#ECFDF5] text-[#065F46]"
+                      : "bg-[#FFFBEB] text-[#92400E]"
+                  }`}
+                >
+                  {photoResolutionOk ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+                  ) : (
+                    <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+                  )}
+                  <div>
+                    <p className="font-semibold">
+                      {photoResolutionOk
+                        ? `Print-Ready Resolution (${photoDims.width}×${photoDims.height} px)`
+                        : `Low-Resolution Photo (${photoDims.width}×${photoDims.height} px)`}
+                    </p>
+                    {!photoResolutionOk && (
+                      <p className="mt-0.5">
+                        For 300 DPI Design Verification, upload an image at least {minRecommendedW}×
+                        {minRecommendedH} px to avoid print softness.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </>
             )}
           </div>
 
@@ -662,24 +895,30 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
             <div className="grid gap-3 sm:grid-cols-2">
               <button
                 type="button"
-                onClick={() => handleAddToCart(false)}
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-[#1C1917] bg-white px-5 py-3 text-sm font-semibold text-[#1C1917] hover:bg-[#FAF7F2] transition-colors cursor-pointer"
+                disabled={savingToCart}
+                onClick={() => void handleAddToCart(false)}
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-[#1C1917] bg-white px-5 py-3 text-sm font-semibold text-[#1C1917] hover:bg-[#FAF7F2] disabled:opacity-60 transition-colors cursor-pointer"
               >
-                <ShoppingBag className="h-4 w-4" />
+                {savingToCart ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <ShoppingBag className="h-4 w-4" />
+                )}
                 Add to Cart
               </button>
               <button
                 type="button"
-                onClick={() => handleAddToCart(true)}
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#C2410C] px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#9A3412] transition-colors cursor-pointer"
+                disabled={savingToCart}
+                onClick={() => void handleAddToCart(true)}
+                className="inline-flex items-center justify-center gap-2 rounded-full bg-[#C2410C] px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#9A3412] disabled:opacity-60 transition-colors cursor-pointer"
               >
-                Customize & Checkout →
+                {savingToCart ? "Saving 300 DPI File..." : "Customize & Checkout →"}
               </button>
             </div>
 
             {addedBanner && (
               <p className="text-center text-xs font-semibold text-[#047857]">
-                Added to cart! Continue customizing or proceed to Cart.
+                Added to cart with 300 DPI print file! Continue customizing or proceed to Cart.
               </p>
             )}
           </div>

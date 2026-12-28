@@ -39,6 +39,7 @@ model ProductVariant {
   colorName    String
   colorHex     String
   priceInr     Int
+  costPriceInr Int         @default(250)
   inStock      Boolean     @default(true)
   stockAlertAt DateTime?
   orderItems   OrderItem[]
@@ -58,6 +59,8 @@ model Order {
   giftWrapFeeInr      Int               @default(0)
   shippingInr         Int               @default(0)
   orderValueInr       Int
+  estimatedCostInr    Int               @default(0)
+  netMarginInr        Int               @default(0)
   courierRule         String            @default("cheapest")
   courierName         String?
   awbNumber           String?
@@ -127,4 +130,25 @@ model ReturnRequest {
   damagePhotoUrlsJson String
   status              String   @default("SUBMITTED")
   createdAt           DateTime @default(now())
+}
+
+model OtpVerification {
+  id        String   @id @default(cuid())
+  phone     String
+  code      String
+  verified  Boolean  @default(false)
+  attempts  Int      @default(0)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model AdminAlert {
+  id        String   @id @default(cuid())
+  severity  String   @default("CRITICAL") // CRITICAL | WARNING | INFO
+  code      String
+  title     String
+  message   String
+  orderRef  String?
+  resolved  Boolean  @default(false)
+  createdAt DateTime @default(now())
 }

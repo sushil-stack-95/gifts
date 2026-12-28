@@ -31,6 +31,7 @@ export async function PATCH(
     variantUpdate?: {
       id: string;
       priceInr?: number;
+      costPriceInr?: number;
       inStock?: boolean;
       label?: string;
     };
@@ -41,6 +42,7 @@ export async function PATCH(
       colorName: string;
       colorHex: string;
       priceInr: number;
+      costPriceInr?: number;
     };
   };
 
@@ -50,6 +52,9 @@ export async function PATCH(
       where: { id: v.id },
       data: {
         ...(typeof v.priceInr === "number" ? { priceInr: Math.max(1, Math.round(v.priceInr)) } : {}),
+        ...(typeof v.costPriceInr === "number"
+          ? { costPriceInr: Math.max(1, Math.round(v.costPriceInr)) }
+          : {}),
         ...(typeof v.inStock === "boolean" ? { inStock: v.inStock } : {}),
         ...(typeof v.label === "string" && v.label.trim() ? { label: v.label.trim() } : {}),
       },
@@ -75,6 +80,10 @@ export async function PATCH(
         colorName: av.colorName.trim() || "Classic",
         colorHex: av.colorHex.trim() || "#FFFFFF",
         priceInr: Math.max(1, Math.round(Number(av.priceInr) || existing.basePriceInr)),
+        costPriceInr: Math.max(
+          1,
+          Math.round(Number(av.costPriceInr) || (Number(av.priceInr) || existing.basePriceInr) * 0.5)
+        ),
         inStock: true,
       },
     });

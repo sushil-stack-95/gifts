@@ -18,7 +18,8 @@ export async function POST(request: NextRequest) {
     const formData = await request.formData();
     const file = formData.get("file");
     const purposeRaw = String(formData.get("purpose") || "customizer").toLowerCase();
-    const purpose = purposeRaw === "damage" ? "damage" : "customizer";
+    const purpose =
+      purposeRaw === "damage" ? "damage" : purposeRaw === "print" ? "print" : "customizer";
 
     if (!(file instanceof File)) {
       return NextResponse.json({ error: "No image file provided." }, { status: 400 });

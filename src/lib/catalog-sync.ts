@@ -44,6 +44,7 @@ export async function ensureCatalogSeeded() {
                   colorName: v.colorName,
                   colorHex: v.colorHex,
                   priceInr: v.priceInr,
+                  costPriceInr: v.costPriceInr ?? Math.round(v.priceInr * 0.5),
                   inStock: v.inStock,
                 })),
               },

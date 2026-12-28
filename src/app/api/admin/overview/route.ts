@@ -11,7 +11,7 @@ export async function GET() {
 
   await ensureCatalogSeeded();
 
-  const [products, orders, returns, webhooks] = await Promise.all([
+  const [products, orders, returns, webhooks, alerts] = await Promise.all([
     prisma.product.findMany({
       include: { variants: { orderBy: { priceInr: "asc" } } },
       orderBy: [{ featured: "desc" }, { createdAt: "desc" }],
@@ -44,11 +44,16 @@ export async function GET() {
       orderBy: { processedAt: "desc" },
       take: 40,
     }),
+    prisma.adminAlert.findMany({
+      where: { resolved: false },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+    }),
   ]);
 
-  const totalRevenueInr = orders
-    .filter((o) => o.status !== "CANCELLED")
-    .reduce((sum, o) => sum + o.orderValueInr, 0);
+  const activeOrders = orders.filter((o) => o.status !== "CANCELLED");
+  const totalRevenueInr = activeOrders.reduce((sum, o) => sum + o.orderValueInr, 0);
+  const totalMarginInr = activeOrders.reduce((sum, o) => sum + o.netMarginInr, 0);
 
   const attentionOrdersCount = orders.filter(
     (o) => o.status === "FULFILLMENT_FAILED" || o.status === "BULK_REVIEW_REQUIRED"
@@ -59,6 +64,7 @@ export async function GET() {
   return NextResponse.json({
     summary: {
       totalRevenueInr,
+      totalMarginInr,
       totalOrders: orders.length,
       attentionOrdersCount,
       openReturnsCount,
@@ -69,8 +75,10 @@ export async function GET() {
       dryRun: isMerchFactoryDryRun(),
       mfApiKeySet: Boolean((process.env.MF_API_KEY || "").trim() && !process.env.MF_API_KEY?.includes("replace_with")),
       webhookSecretSet: Boolean((process.env.MF_WEBHOOK_SECRET || "").trim()),
+      razorpaySet: Boolean((process.env.RAZORPAY_KEY_ID || "").trim() && (process.env.RAZORPAY_KEY_SECRET || "").trim()),
       siteUrl: process.env.NEXT_PUBLIC_SITE_URL || "https://gifts.vibears.in",
     },
+    alerts,
     products,
     orders,
     returns,
