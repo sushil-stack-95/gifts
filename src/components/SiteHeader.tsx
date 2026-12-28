@@ -31,6 +31,9 @@ export function SiteHeader() {
           <Link href="/catalog" className="hover:text-[#C2410C] transition-colors">
             Catalog
           </Link>
+          <Link href="/deals" className="hover:text-[#C2410C] transition-colors">
+            Partner Deals
+          </Link>
           <Link href="/occasions/birthday" className="hover:text-[#C2410C] transition-colors">
             Birthday
           </Link>

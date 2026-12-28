@@ -79,6 +79,9 @@ export function SiteFooter() {
               <Link href="/affiliates" className="hover:text-[#C2410C]">
                 Affiliate Program (Earn 10%)
               </Link>
+              <Link href="/deals" className="hover:text-[#C2410C]">
+                Partner Deals (Flipkart &amp; Amazon)
+              </Link>
               <Link href="/about" className="hover:text-[#C2410C]">
                 About Vibears Gifts
               </Link>

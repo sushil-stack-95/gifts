@@ -14,6 +14,7 @@ import {
   Loader2,
   Lock,
   LogOut,
+  MousePointerClick,
   Package,
   Pencil,
   Plus,
@@ -22,12 +23,15 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
+  Tag,
   Trash2,
   Truck,
+  Upload,
   Users,
   Wallet,
   Webhook,
 } from "lucide-react";
+import { DEAL_CATEGORIES, DEAL_MERCHANTS } from "@/lib/partner-deals";
 
 interface AdminVariant {
   id: string;
@@ -176,6 +180,25 @@ interface AdminAffiliate {
   payouts: AdminAffiliatePayout[];
 }
 
+interface AdminPartnerDeal {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string | null;
+  merchant: string;
+  category: string;
+  affiliateUrl: string;
+  imageUrl: string | null;
+  offerPriceInr: number;
+  mrpInr: number | null;
+  badgeText: string | null;
+  clicks: number;
+  reportedProfitInr: number;
+  featured: boolean;
+  active: boolean;
+  createdAt: string;
+}
+
 interface OverviewResponse {
   summary: {
     totalRevenueInr: number;
@@ -202,6 +225,7 @@ interface OverviewResponse {
   returns: AdminReturn[];
   webhooks: AdminWebhook[];
   affiliates?: AdminAffiliate[];
+  partnerDeals?: AdminPartnerDeal[];
 }
 
 const PRINT_PRESETS: Record<string, { width: number; height: number; dpi: number }> = {
@@ -224,7 +248,7 @@ export function AdminDashboardClient({
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<
-    "products" | "orders" | "returns" | "affiliates" | "webhooks"
+    "products" | "orders" | "returns" | "deals" | "affiliates" | "webhooks"
   >("products");
 
   const [orderFilter, setOrderFilter] = useState<string>("ALL");
@@ -307,6 +331,27 @@ export function AdminDashboardClient({
   const [payoutForId, setPayoutForId] = useState<string | null>(null);
   const [payoutAmount, setPayoutAmount] = useState("");
   const [payoutNote, setPayoutNote] = useState("");
+
+  // EarnKaro / External Partner Deals state
+  const [dealTitle, setDealTitle] = useState("");
+  const [dealSubtitle, setDealSubtitle] = useState("");
+  const [dealMerchant, setDealMerchant] = useState<string>("Flipkart");
+  const [dealCategory, setDealCategory] = useState<string>("BIRTHDAY");
+  const [dealAffiliateUrl, setDealAffiliateUrl] = useState("");
+  const [dealImageUrl, setDealImageUrl] = useState("");
+  const [dealOfferPrice, setDealOfferPrice] = useState("");
+  const [dealMrp, setDealMrp] = useState("");
+  const [dealBadgeText, setDealBadgeText] = useState("");
+  const [creatingDeal, setCreatingDeal] = useState(false);
+  const [uploadingDealImg, setUploadingDealImg] = useState(false);
+  const [editingDealId, setEditingDealId] = useState<string | null>(null);
+  const [editDealTitle, setEditDealTitle] = useState("");
+  const [editDealUrl, setEditDealUrl] = useState("");
+  const [editDealPrice, setEditDealPrice] = useState("");
+  const [editDealMrp, setEditDealMrp] = useState("");
+  const [editDealImageUrl, setEditDealImageUrl] = useState("");
+  const [profitDealId, setProfitDealId] = useState<string | null>(null);
+  const [profitAddAmount, setProfitAddAmount] = useState("");
 
   const showBanner = (msg: string) => {
     setToast(msg);
@@ -432,6 +477,141 @@ export function AdminDashboardClient({
     try {
       await navigator.clipboard.writeText(url);
       showBanner(`Copied referral link: ${url}`);
+    } catch {
+      showBanner(url);
+    }
+  };
+
+  const handleDealImageUpload = async (file: File) => {
+    setUploadingDealImg(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/uploads", {
+        method: "POST",
+        body: formData,
+      });
+      const json = (await res.json()) as { url?: string; error?: string };
+      if (!res.ok || !json.url) {
+        showBanner(json.error || "Image upload failed");
+        return;
+      }
+      setDealImageUrl(json.url);
+      showBanner("Product image uploaded.");
+    } finally {
+      setUploadingDealImg(false);
+    }
+  };
+
+  const handleCreatePartnerDeal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreatingDeal(true);
+    try {
+      const res = await fetch("/api/admin/deals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: dealTitle,
+          subtitle: dealSubtitle,
+          merchant: dealMerchant,
+          category: dealCategory,
+          affiliateUrl: dealAffiliateUrl,
+          imageUrl: dealImageUrl,
+          offerPriceInr: Number(dealOfferPrice),
+          mrpInr: dealMrp ? Number(dealMrp) : null,
+          badgeText: dealBadgeText,
+          featured: true,
+        }),
+      });
+      const json = (await res.json()) as { error?: string; deal?: { slug: string } };
+      if (!res.ok) {
+        showBanner(json.error || "Could not save partner deal");
+        return;
+      }
+      setDealTitle("");
+      setDealSubtitle("");
+      setDealAffiliateUrl("");
+      setDealImageUrl("");
+      setDealOfferPrice("");
+      setDealMrp("");
+      setDealBadgeText("");
+      showBanner(`Deal live at /deals and /go/${json.deal?.slug || ""}!`);
+      await loadOverview();
+    } finally {
+      setCreatingDeal(false);
+    }
+  };
+
+  const handleTogglePartnerDeal = async (deal: AdminPartnerDeal) => {
+    const res = await fetch(`/api/admin/deals/${deal.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ active: !deal.active }),
+    });
+    if (!res.ok) {
+      showBanner("Failed to toggle deal status");
+      return;
+    }
+    showBanner(`${deal.title} is now ${!deal.active ? "Active" : "Paused"}.`);
+    await loadOverview();
+  };
+
+  const handleSaveEditDeal = async (e: React.FormEvent, dealId: string) => {
+    e.preventDefault();
+    const res = await fetch(`/api/admin/deals/${dealId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: editDealTitle,
+        affiliateUrl: editDealUrl,
+        offerPriceInr: Number(editDealPrice) || 1,
+        mrpInr: editDealMrp ? Number(editDealMrp) : null,
+        imageUrl: editDealImageUrl || null,
+      }),
+    });
+    const json = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      showBanner(json.error || "Failed to update deal");
+      return;
+    }
+    setEditingDealId(null);
+    showBanner("Partner deal updated.");
+    await loadOverview();
+  };
+
+  const handleLogDealProfit = async (e: React.FormEvent, dealId: string) => {
+    e.preventDefault();
+    const res = await fetch(`/api/admin/deals/${dealId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ addProfitInr: Number(profitAddAmount) }),
+    });
+    if (!res.ok) {
+      showBanner("Could not log EarnKaro profit");
+      return;
+    }
+    setProfitDealId(null);
+    setProfitAddAmount("");
+    showBanner("Logged EarnKaro profit.");
+    await loadOverview();
+  };
+
+  const handleDeletePartnerDeal = async (dealId: string) => {
+    const res = await fetch(`/api/admin/deals/${dealId}`, { method: "DELETE" });
+    if (!res.ok) {
+      showBanner("Could not delete deal");
+      return;
+    }
+    showBanner("Partner deal deleted.");
+    await loadOverview();
+  };
+
+  const handleCopyDealLink = async (slug: string) => {
+    const siteUrl = data?.configStatus.siteUrl || "https://gifts.vibears.in";
+    const url = `${siteUrl}/go/${slug}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      showBanner(`Copied tracked link: ${url}`);
     } catch {
       showBanner(url);
     }
@@ -1025,9 +1205,10 @@ export function AdminDashboardClient({
       <div className="flex flex-wrap gap-2 border-b border-[#E7E0D6] pb-3">
         {[
           { id: "products", label: `Products & SKUs (${data?.products.length || 0})`, icon: Sparkles },
+          { id: "deals", label: `EarnKaro Deals (${data?.partnerDeals?.length || 0})`, icon: Tag },
           { id: "orders", label: `Orders (${data?.orders.length || 0})`, icon: Package },
           { id: "returns", label: `Damage Claims (${data?.returns.length || 0})`, icon: AlertTriangle },
-          { id: "affiliates", label: `Affiliates (${data?.affiliates?.length || 0})`, icon: Users },
+          { id: "affiliates", label: `Creator Affiliates (${data?.affiliates?.length || 0})`, icon: Users },
           { id: "webhooks", label: `Webhooks & Health (${data?.webhooks.length || 0})`, icon: Webhook },
         ].map((tab) => {
           const Icon = tab.icon;
@@ -2320,6 +2501,316 @@ export function AdminDashboardClient({
                         </span>
                       ))}
                     </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: EARNKARO / PARTNER STORE DEALS */}
+      {activeTab === "deals" && (
+        <div className="space-y-6">
+          <div className="rounded-3xl border border-emerald-200 bg-emerald-50/70 p-5 text-xs text-emerald-950 space-y-1.5">
+            <p className="font-bold text-sm">
+              How EarnKaro / Flipkart / Amazon Partner Deals Work
+            </p>
+            <p className="text-emerald-900 leading-relaxed">
+              1. Generate any product link on <span className="font-semibold">EarnKaro (Make Links)</span> and paste it below.{" "}
+              2. It publishes immediately on{" "}
+              <Link href="/deals" className="underline font-semibold">/deals</Link> and your Homepage.{" "}
+              3. Buyers click <span className="font-mono font-semibold">/go/slug</span> (auto-counting clicks here) and purchase on Flipkart/Amazon/Myntra — profit credits in your EarnKaro dashboard, and you can log confirmed profits here too.
+            </p>
+          </div>
+
+          <div className="rounded-3xl border border-[#E7E0D6] bg-white p-6 space-y-4">
+            <h2 className="font-serif text-xl font-bold text-[#1C1917]">
+              Add EarnKaro / Partner Store Deal
+            </h2>
+            <form onSubmit={handleCreatePartnerDeal} className="grid gap-3 md:grid-cols-3">
+              <input
+                required
+                type="text"
+                placeholder="Product Title (e.g. Boat Rockerz 450 Headphones)"
+                value={dealTitle}
+                onChange={(e) => setDealTitle(e.target.value)}
+                className="md:col-span-2 rounded-xl border border-[#D6CFC4] px-3.5 py-2 text-xs"
+              />
+              <select
+                value={dealMerchant}
+                onChange={(e) => setDealMerchant(e.target.value)}
+                className="rounded-xl border border-[#D6CFC4] bg-white px-3.5 py-2 text-xs"
+              >
+                {DEAL_MERCHANTS.map((m) => (
+                  <option key={m} value={m}>
+                    Store: {m}
+                  </option>
+                ))}
+              </select>
+
+              <input
+                required
+                type="url"
+                placeholder="Paste EarnKaro Link (https://ekaro.in/... or https://amzn.to/...)"
+                value={dealAffiliateUrl}
+                onChange={(e) => setDealAffiliateUrl(e.target.value)}
+                className="md:col-span-2 rounded-xl border border-[#D6CFC4] px-3.5 py-2 font-mono text-xs"
+              />
+              <select
+                value={dealCategory}
+                onChange={(e) => setDealCategory(e.target.value)}
+                className="rounded-xl border border-[#D6CFC4] bg-white px-3.5 py-2 text-xs"
+              >
+                {DEAL_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    Category: {c}
+                  </option>
+                ))}
+              </select>
+
+              <input
+                required
+                type="number"
+                min={1}
+                placeholder="Offer Price (INR)"
+                value={dealOfferPrice}
+                onChange={(e) => setDealOfferPrice(e.target.value)}
+                className="rounded-xl border border-[#D6CFC4] px-3.5 py-2 text-xs"
+              />
+              <input
+                type="number"
+                min={1}
+                placeholder="Original MRP INR (optional)"
+                value={dealMrp}
+                onChange={(e) => setDealMrp(e.target.value)}
+                className="rounded-xl border border-[#D6CFC4] px-3.5 py-2 text-xs"
+              />
+              <input
+                type="text"
+                placeholder="Badge (e.g. Upto 7% Profit / Top Pick)"
+                value={dealBadgeText}
+                onChange={(e) => setDealBadgeText(e.target.value)}
+                className="rounded-xl border border-[#D6CFC4] px-3.5 py-2 text-xs"
+              />
+
+              <input
+                type="text"
+                placeholder="Image URL (paste link or upload using button ->)"
+                value={dealImageUrl}
+                onChange={(e) => setDealImageUrl(e.target.value)}
+                className="md:col-span-2 rounded-xl border border-[#D6CFC4] px-3.5 py-2 text-xs"
+              />
+              <label className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#D6CFC4] bg-[#FAF7F2] px-3 py-2 text-xs font-semibold text-[#1C1917] hover:border-[#C2410C] cursor-pointer">
+                <Upload className="h-3.5 w-3.5 text-[#C2410C]" />
+                {uploadingDealImg ? "Uploading..." : "Upload Product Photo"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) void handleDealImageUpload(f);
+                  }}
+                />
+              </label>
+
+              <input
+                type="text"
+                placeholder="Short Highlight / Gift Note (optional)"
+                value={dealSubtitle}
+                onChange={(e) => setDealSubtitle(e.target.value)}
+                className="md:col-span-2 rounded-xl border border-[#D6CFC4] px-3.5 py-2 text-xs"
+              />
+              <button
+                type="submit"
+                disabled={creatingDeal}
+                className="rounded-xl bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#9A3412] disabled:opacity-60 cursor-pointer"
+              >
+                {creatingDeal ? "Publishing..." : "Publish Partner Deal"}
+              </button>
+            </form>
+          </div>
+
+          <div className="space-y-3">
+            {(data?.partnerDeals || []).length === 0 ? (
+              <div className="rounded-2xl border border-[#E7E0D6] bg-white p-10 text-center text-sm text-[#78716C]">
+                No EarnKaro partner deals added yet. Paste your first link above to go live!
+              </div>
+            ) : (
+              (data?.partnerDeals || []).map((deal) => (
+                <div
+                  key={deal.id}
+                  className="rounded-2xl border border-[#E7E0D6] bg-white p-5 space-y-3 text-xs"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 font-bold text-blue-700">
+                          {deal.merchant}
+                        </span>
+                        <span className="font-serif text-base font-bold text-[#1C1917]">
+                          {deal.title}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 font-semibold ${
+                            deal.active
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-stone-200 text-stone-700"
+                          }`}
+                        >
+                          {deal.active ? "Live" : "Paused"}
+                        </span>
+                      </div>
+                      <p className="text-[#57534E] font-mono break-all">
+                        Tracked URL: /go/{deal.slug} → {deal.affiliateUrl}
+                      </p>
+                      <p className="text-[#57534E]">
+                        Offer: <span className="font-bold text-[#1C1917]">₹{deal.offerPriceInr}</span>
+                        {deal.mrpInr ? ` (MRP ₹${deal.mrpInr})` : ""} •{" "}
+                        <span className="inline-flex items-center gap-1 font-semibold text-[#C2410C]">
+                          <MousePointerClick className="h-3.5 w-3.5" /> {deal.clicks} clicks
+                        </span>{" "}
+                        • Logged Profit:{" "}
+                        <span className="font-bold text-emerald-700">
+                          ₹{deal.reportedProfitInr}
+                        </span>
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyDealLink(deal.slug)}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#D6CFC4] bg-[#FAF7F2] px-3 py-1.5 font-semibold hover:border-[#C2410C] cursor-pointer"
+                      >
+                        <Copy className="h-3.5 w-3.5" /> Copy /go Link
+                      </button>
+                      <a
+                        href={`/go/${encodeURIComponent(deal.slug)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-full border border-[#D6CFC4] px-3 py-1.5 font-semibold hover:border-[#1C1917]"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" /> Test Redirect
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (editingDealId === deal.id) {
+                            setEditingDealId(null);
+                          } else {
+                            setEditingDealId(deal.id);
+                            setEditDealTitle(deal.title);
+                            setEditDealUrl(deal.affiliateUrl);
+                            setEditDealPrice(String(deal.offerPriceInr));
+                            setEditDealMrp(deal.mrpInr ? String(deal.mrpInr) : "");
+                            setEditDealImageUrl(deal.imageUrl || "");
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#D6CFC4] px-3 py-1.5 font-semibold hover:border-[#1C1917] cursor-pointer"
+                      >
+                        <Pencil className="h-3.5 w-3.5" /> Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setProfitDealId(profitDealId === deal.id ? null : deal.id)
+                        }
+                        className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3 py-1.5 font-semibold text-white hover:bg-emerald-800 cursor-pointer"
+                      >
+                        <Wallet className="h-3.5 w-3.5" /> + Log Profit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleTogglePartnerDeal(deal)}
+                        className="rounded-full border border-[#D6CFC4] px-3 py-1.5 font-semibold hover:border-[#1C1917] cursor-pointer"
+                      >
+                        {deal.active ? "Pause" : "Publish"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeletePartnerDeal(deal.id)}
+                        className="inline-flex items-center gap-1 rounded-full border border-red-200 px-3 py-1.5 font-semibold text-red-700 hover:bg-red-50 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {editingDealId === deal.id && (
+                    <form
+                      onSubmit={(e) => handleSaveEditDeal(e, deal.id)}
+                      className="grid gap-2 md:grid-cols-5 rounded-xl bg-[#FAF7F2] border border-[#E7E0D6] p-3"
+                    >
+                      <input
+                        required
+                        type="text"
+                        value={editDealTitle}
+                        onChange={(e) => setEditDealTitle(e.target.value)}
+                        placeholder="Title"
+                        className="md:col-span-2 rounded-lg border border-[#D6CFC4] bg-white px-3 py-1.5 text-xs"
+                      />
+                      <input
+                        required
+                        type="url"
+                        value={editDealUrl}
+                        onChange={(e) => setEditDealUrl(e.target.value)}
+                        placeholder="EarnKaro URL"
+                        className="md:col-span-2 rounded-lg border border-[#D6CFC4] bg-white px-3 py-1.5 font-mono text-xs"
+                      />
+                      <input
+                        required
+                        type="number"
+                        value={editDealPrice}
+                        onChange={(e) => setEditDealPrice(e.target.value)}
+                        placeholder="Offer ₹"
+                        className="rounded-lg border border-[#D6CFC4] bg-white px-3 py-1.5 text-xs"
+                      />
+                      <input
+                        type="number"
+                        value={editDealMrp}
+                        onChange={(e) => setEditDealMrp(e.target.value)}
+                        placeholder="MRP ₹"
+                        className="rounded-lg border border-[#D6CFC4] bg-white px-3 py-1.5 text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={editDealImageUrl}
+                        onChange={(e) => setEditDealImageUrl(e.target.value)}
+                        placeholder="Image URL"
+                        className="md:col-span-3 rounded-lg border border-[#D6CFC4] bg-white px-3 py-1.5 text-xs"
+                      />
+                      <button
+                        type="submit"
+                        className="rounded-lg bg-[#1C1917] px-3 py-1.5 font-semibold text-white hover:bg-[#C2410C] cursor-pointer"
+                      >
+                        Save Changes
+                      </button>
+                    </form>
+                  )}
+
+                  {profitDealId === deal.id && (
+                    <form
+                      onSubmit={(e) => handleLogDealProfit(e, deal.id)}
+                      className="flex flex-wrap items-center gap-2 rounded-xl bg-emerald-50 border border-emerald-200 p-3"
+                    >
+                      <input
+                        required
+                        type="number"
+                        min={1}
+                        placeholder="Confirmed EarnKaro Profit (INR)"
+                        value={profitAddAmount}
+                        onChange={(e) => setProfitAddAmount(e.target.value)}
+                        className="w-56 rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs"
+                      />
+                      <button
+                        type="submit"
+                        className="rounded-lg bg-emerald-700 px-3.5 py-1.5 font-semibold text-white hover:bg-emerald-800 cursor-pointer"
+                      >
+                        Add to Profit Log
+                      </button>
+                    </form>
                   )}
                 </div>
               ))

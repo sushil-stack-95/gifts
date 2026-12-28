@@ -12,7 +12,7 @@ export async function GET() {
 
   await ensureCatalogSeeded();
 
-  const [products, orders, returns, webhooks, alerts, affiliates] = await Promise.all([
+  const [products, orders, returns, webhooks, alerts, affiliates, partnerDeals] = await Promise.all([
     prisma.product.findMany({
       include: { variants: { orderBy: { priceInr: "asc" } } },
       orderBy: [{ featured: "desc" }, { createdAt: "desc" }],
@@ -56,6 +56,9 @@ export async function GET() {
         payouts: { orderBy: { createdAt: "desc" }, take: 5 },
       },
       orderBy: { createdAt: "desc" },
+    }),
+    prisma.partnerDeal.findMany({
+      orderBy: [{ featured: "desc" }, { createdAt: "desc" }],
     }),
   ]);
 
@@ -122,6 +125,7 @@ export async function GET() {
     },
     alerts,
     affiliates: enrichedAffiliates,
+    partnerDeals,
     products,
     orders,
     returns,
