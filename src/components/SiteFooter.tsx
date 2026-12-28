@@ -76,6 +76,9 @@ export function SiteFooter() {
               <Link href="/track" className="hover:text-[#C2410C]">
                 Track Order / Recover Ref
               </Link>
+              <Link href="/affiliates" className="hover:text-[#C2410C]">
+                Affiliate Program (Earn 10%)
+              </Link>
               <Link href="/about" className="hover:text-[#C2410C]">
                 About Vibears Gifts
               </Link>

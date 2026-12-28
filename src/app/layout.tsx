@@ -1,9 +1,11 @@
+import React, { Suspense } from "react";
 import type { Metadata } from "next";
 import { Playfair_Display, Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { CartProvider } from "@/lib/cart-context";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
+import { AffiliateTracker } from "@/components/AffiliateTracker";
 import { getSiteUrl } from "@/lib/seo-data";
 
 const playfair = Playfair_Display({
@@ -81,6 +83,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }}
         />
         <CartProvider>
+          <Suspense fallback={null}>
+            <AffiliateTracker />
+          </Suspense>
           <SiteHeader />
           <main className="flex-1">{children}</main>
           <SiteFooter />

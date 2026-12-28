@@ -98,6 +98,16 @@ export async function POST(request: NextRequest) {
 
   if (order) {
     const nextStatus = mapWebhookEventToOrderStatus(eventType, data.status);
+    const nextCommissionStatus =
+      order.commissionStatus === "NONE"
+        ? undefined
+        : nextStatus === "DELIVERED" && order.commissionStatus === "PENDING"
+          ? "APPROVED"
+          : (nextStatus === "RTO" || nextStatus === "CANCELLED") &&
+              order.commissionStatus !== "PAID"
+            ? "CANCELLED"
+            : undefined;
+
     const updated = await prisma.order.update({
       where: { id: order.id },
       data: {
@@ -105,6 +115,7 @@ export async function POST(request: NextRequest) {
         courierName: data.courier_name ?? order.courierName,
         awbNumber: data.awb_number ?? order.awbNumber,
         trackingUrl: data.tracking_url ?? order.trackingUrl,
+        ...(nextCommissionStatus ? { commissionStatus: nextCommissionStatus } : {}),
       },
     });
 

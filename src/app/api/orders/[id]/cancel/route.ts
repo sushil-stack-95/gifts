@@ -35,6 +35,7 @@ export async function POST(
       data: {
         status: "CANCELLED",
         paymentStatus: order.paymentStatus === "paid" ? "refund_required" : "cancelled",
+        ...(order.commissionStatus !== "NONE" ? { commissionStatus: "CANCELLED" } : {}),
       },
       include: {
         items: true,

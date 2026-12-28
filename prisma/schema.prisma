@@ -59,11 +59,17 @@ model Order {
   paymentStatus       String            @default("pending")
   paymentReference    String?
   subtotalInr         Int
+  discountInr         Int               @default(0)
   giftWrapFeeInr      Int               @default(0)
   shippingInr         Int               @default(0)
   orderValueInr       Int
   estimatedCostInr    Int               @default(0)
+  commissionInr       Int               @default(0)
+  commissionStatus    String            @default("NONE") // NONE | PENDING | APPROVED | PAID | CANCELLED
   netMarginInr        Int               @default(0)
+  affiliateId         String?
+  affiliate           Affiliate?        @relation(fields: [affiliateId], references: [id], onDelete: SetNull)
+  affiliateCode       String?
   courierRule         String            @default("cheapest")
   courierName         String?
   awbNumber           String?
@@ -154,4 +160,31 @@ model AdminAlert {
   orderRef  String?
   resolved  Boolean  @default(false)
   createdAt DateTime @default(now())
+}
+
+model Affiliate {
+  id                String            @id @default(cuid())
+  name              String
+  email             String
+  phone             String
+  code              String            @unique
+  commissionPercent Int               @default(10)
+  discountPercent   Int               @default(5)
+  upiId             String?
+  active            Boolean           @default(true)
+  totalClicks       Int               @default(0)
+  totalPaidInr      Int               @default(0)
+  orders            Order[]
+  payouts           AffiliatePayout[]
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+}
+
+model AffiliatePayout {
+  id            String    @id @default(cuid())
+  affiliateId   String
+  affiliate     Affiliate @relation(fields: [affiliateId], references: [id], onDelete: Cascade)
+  amountInr     Int
+  referenceNote String
+  createdAt     DateTime  @default(now())
 }

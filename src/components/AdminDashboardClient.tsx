@@ -6,6 +6,7 @@ import Link from "next/link";
 import {
   AlertTriangle,
   CheckCircle2,
+  Copy,
   Download,
   ExternalLink,
   Eye,
@@ -23,6 +24,8 @@ import {
   Sparkles,
   Trash2,
   Truck,
+  Users,
+  Wallet,
   Webhook,
 } from "lucide-react";
 
@@ -146,6 +149,33 @@ interface ImportCandidate {
   }>;
 }
 
+interface AdminAffiliatePayout {
+  id: string;
+  amountInr: number;
+  referenceNote: string;
+  createdAt: string;
+}
+
+interface AdminAffiliate {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  code: string;
+  upiId: string | null;
+  commissionPercent: number;
+  discountPercent: number;
+  active: boolean;
+  totalClicks: number;
+  totalOrders: number;
+  pendingInr: number;
+  approvedInr: number;
+  totalEarnedInr: number;
+  totalPaidInr: number;
+  balanceDueInr: number;
+  payouts: AdminAffiliatePayout[];
+}
+
 interface OverviewResponse {
   summary: {
     totalRevenueInr: number;
@@ -171,6 +201,7 @@ interface OverviewResponse {
   orders: AdminOrder[];
   returns: AdminReturn[];
   webhooks: AdminWebhook[];
+  affiliates?: AdminAffiliate[];
 }
 
 const PRINT_PRESETS: Record<string, { width: number; height: number; dpi: number }> = {
@@ -192,9 +223,9 @@ export function AdminDashboardClient({
   const [data, setData] = useState<OverviewResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"products" | "orders" | "returns" | "webhooks">(
-    "products"
-  );
+  const [activeTab, setActiveTab] = useState<
+    "products" | "orders" | "returns" | "affiliates" | "webhooks"
+  >("products");
 
   const [orderFilter, setOrderFilter] = useState<string>("ALL");
   const [orderSearch, setOrderSearch] = useState("");
@@ -264,6 +295,19 @@ export function AdminDashboardClient({
   const [editVarPrice, setEditVarPrice] = useState("299");
   const [editVarCost, setEditVarCost] = useState("121");
 
+  // Affiliate management state
+  const [affName, setAffName] = useState("");
+  const [affEmail, setAffEmail] = useState("");
+  const [affPhone, setAffPhone] = useState("");
+  const [affCode, setAffCode] = useState("");
+  const [affUpi, setAffUpi] = useState("");
+  const [affCommission, setAffCommission] = useState("10");
+  const [affDiscount, setAffDiscount] = useState("5");
+  const [creatingAff, setCreatingAff] = useState(false);
+  const [payoutForId, setPayoutForId] = useState<string | null>(null);
+  const [payoutAmount, setPayoutAmount] = useState("");
+  const [payoutNote, setPayoutNote] = useState("");
+
   const showBanner = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 4500);
@@ -311,6 +355,87 @@ export function AdminDashboardClient({
       cancelled = true;
     };
   }, [authenticated]);
+
+  const handleCreateAffiliate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreatingAff(true);
+    try {
+      const res = await fetch("/api/admin/affiliates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: affName,
+          email: affEmail,
+          phone: affPhone,
+          code: affCode,
+          upiId: affUpi,
+          commissionPercent: Number(affCommission) || 10,
+          discountPercent: Number(affDiscount) || 5,
+        }),
+      });
+      const json = (await res.json()) as { error?: string; affiliate?: { code: string } };
+      if (!res.ok) {
+        showBanner(json.error || "Could not create affiliate partner");
+        return;
+      }
+      setAffName("");
+      setAffEmail("");
+      setAffPhone("");
+      setAffCode("");
+      setAffUpi("");
+      showBanner(`Affiliate ${json.affiliate?.code || ""} created!`);
+      await loadOverview();
+    } finally {
+      setCreatingAff(false);
+    }
+  };
+
+  const handleToggleAffiliate = async (aff: AdminAffiliate) => {
+    const res = await fetch(`/api/admin/affiliates/${aff.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ active: !aff.active }),
+    });
+    if (!res.ok) {
+      showBanner("Failed to update affiliate status");
+      return;
+    }
+    showBanner(`${aff.code} is now ${!aff.active ? "Active" : "Paused"}.`);
+    await loadOverview();
+  };
+
+  const handleRecordPayout = async (e: React.FormEvent, affiliateId: string) => {
+    e.preventDefault();
+    const res = await fetch(`/api/admin/affiliates/${affiliateId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        payoutAmountInr: Number(payoutAmount),
+        referenceNote: payoutNote,
+      }),
+    });
+    const json = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      showBanner(json.error || "Failed to record payout");
+      return;
+    }
+    setPayoutForId(null);
+    setPayoutAmount("");
+    setPayoutNote("");
+    showBanner("Affiliate payout recorded.");
+    await loadOverview();
+  };
+
+  const handleCopyAffiliateLink = async (code: string) => {
+    const siteUrl = data?.configStatus.siteUrl || "https://gifts.vibears.in";
+    const url = `${siteUrl}/?ref=${code}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      showBanner(`Copied referral link: ${url}`);
+    } catch {
+      showBanner(url);
+    }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -902,6 +1027,7 @@ export function AdminDashboardClient({
           { id: "products", label: `Products & SKUs (${data?.products.length || 0})`, icon: Sparkles },
           { id: "orders", label: `Orders (${data?.orders.length || 0})`, icon: Package },
           { id: "returns", label: `Damage Claims (${data?.returns.length || 0})`, icon: AlertTriangle },
+          { id: "affiliates", label: `Affiliates (${data?.affiliates?.length || 0})`, icon: Users },
           { id: "webhooks", label: `Webhooks & Health (${data?.webhooks.length || 0})`, icon: Webhook },
         ].map((tab) => {
           const Icon = tab.icon;
@@ -1957,6 +2083,244 @@ export function AdminDashboardClient({
                   <pre className="overflow-x-auto rounded-xl bg-[#FAF7F2] p-2.5 font-mono text-[11px] text-[#44403C]">
                     {evt.payloadJson}
                   </pre>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: AFFILIATES & PAYOUTS */}
+      {activeTab === "affiliates" && (
+        <div className="space-y-6">
+          <div className="rounded-3xl border border-[#E7E0D6] bg-white p-6 space-y-4">
+            <div>
+              <h2 className="font-serif text-xl font-bold text-[#1C1917]">
+                Add Creator / Affiliate Partner
+              </h2>
+              <p className="text-xs text-[#57534E]">
+                Creators get a unique <span className="font-mono">?ref=CODE</span> link with custom
+                commission and buyer discount percentages.
+              </p>
+            </div>
+
+            <form onSubmit={handleCreateAffiliate} className="grid gap-3 md:grid-cols-4">
+              <input
+                required
+                type="text"
+                placeholder="Partner Name"
+                value={affName}
+                onChange={(e) => setAffName(e.target.value)}
+                className="rounded-xl border border-[#D6CFC4] px-3 py-2 text-xs"
+              />
+              <input
+                required
+                type="email"
+                placeholder="Email"
+                value={affEmail}
+                onChange={(e) => setAffEmail(e.target.value)}
+                className="rounded-xl border border-[#D6CFC4] px-3 py-2 text-xs"
+              />
+              <input
+                required
+                type="tel"
+                placeholder="WhatsApp / Phone"
+                value={affPhone}
+                onChange={(e) => setAffPhone(e.target.value)}
+                className="rounded-xl border border-[#D6CFC4] px-3 py-2 text-xs"
+              />
+              <input
+                type="text"
+                placeholder="Code (e.g. RIYA10)"
+                value={affCode}
+                onChange={(e) => setAffCode(e.target.value.toUpperCase())}
+                className="rounded-xl border border-[#D6CFC4] px-3 py-2 font-mono text-xs uppercase"
+              />
+              <input
+                type="text"
+                placeholder="UPI ID (optional)"
+                value={affUpi}
+                onChange={(e) => setAffUpi(e.target.value)}
+                className="rounded-xl border border-[#D6CFC4] px-3 py-2 text-xs"
+              />
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={40}
+                  value={affCommission}
+                  onChange={(e) => setAffCommission(e.target.value)}
+                  className="w-20 rounded-xl border border-[#D6CFC4] px-3 py-2 text-xs"
+                />
+                <span className="text-xs text-[#57534E]">% Commission</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={0}
+                  max={30}
+                  value={affDiscount}
+                  onChange={(e) => setAffDiscount(e.target.value)}
+                  className="w-20 rounded-xl border border-[#D6CFC4] px-3 py-2 text-xs"
+                />
+                <span className="text-xs text-[#57534E]">% Buyer Discount</span>
+              </div>
+              <button
+                type="submit"
+                disabled={creatingAff}
+                className="rounded-xl bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#9A3412] disabled:opacity-60 cursor-pointer"
+              >
+                {creatingAff ? "Creating..." : "Create Partner"}
+              </button>
+            </form>
+          </div>
+
+          <div className="space-y-3">
+            {(data?.affiliates || []).length === 0 ? (
+              <div className="rounded-2xl border border-[#E7E0D6] bg-white p-10 text-center text-sm text-[#78716C]">
+                No affiliates yet. Creators can also self-register at{" "}
+                <Link href="/affiliates" className="text-[#C2410C] font-semibold hover:underline">
+                  /affiliates
+                </Link>
+                .
+              </div>
+            ) : (
+              (data?.affiliates || []).map((aff) => (
+                <div
+                  key={aff.id}
+                  className="rounded-2xl border border-[#E7E0D6] bg-white p-5 space-y-3 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-serif text-base font-bold text-[#1C1917]">
+                          {aff.name}
+                        </span>
+                        <span className="rounded-full bg-[#FFF7ED] border border-[#FED7AA] px-2.5 py-0.5 font-mono font-bold text-[#C2410C]">
+                          {aff.code}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 font-semibold ${
+                            aff.active
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-stone-200 text-stone-700"
+                          }`}
+                        >
+                          {aff.active ? "Active" : "Paused"}
+                        </span>
+                      </div>
+                      <p className="text-[#57534E]">
+                        {aff.email} • {aff.phone}
+                        {aff.upiId ? ` • UPI: ${aff.upiId}` : ""} • {aff.commissionPercent}% earn /{" "}
+                        {aff.discountPercent}% buyer discount
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyAffiliateLink(aff.code)}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#D6CFC4] bg-[#FAF7F2] px-3 py-1.5 font-semibold hover:border-[#C2410C] cursor-pointer"
+                      >
+                        <Copy className="h-3.5 w-3.5" />
+                        Copy ?ref Link
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleAffiliate(aff)}
+                        className="rounded-full border border-[#D6CFC4] px-3 py-1.5 font-semibold hover:border-[#1C1917] cursor-pointer"
+                      >
+                        {aff.active ? "Pause" : "Activate"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (payoutForId === aff.id) {
+                            setPayoutForId(null);
+                          } else {
+                            setPayoutForId(aff.id);
+                            setPayoutAmount(String(Math.max(0, aff.balanceDueInr)));
+                            setPayoutNote(`UPI payout for ${aff.code}`);
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full bg-[#1C1917] px-3 py-1.5 font-semibold text-white hover:bg-[#C2410C] cursor-pointer"
+                      >
+                        <Wallet className="h-3.5 w-3.5" />
+                        Record Payout
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 pt-1">
+                    <div className="rounded-xl bg-[#FAF7F2] p-2.5">
+                      <span className="text-[11px] text-[#78716C]">Clicks</span>
+                      <p className="font-bold text-[#1C1917]">{aff.totalClicks}</p>
+                    </div>
+                    <div className="rounded-xl bg-[#FAF7F2] p-2.5">
+                      <span className="text-[11px] text-[#78716C]">Orders</span>
+                      <p className="font-bold text-[#1C1917]">{aff.totalOrders}</p>
+                    </div>
+                    <div className="rounded-xl bg-[#FAF7F2] p-2.5">
+                      <span className="text-[11px] text-[#78716C]">Pending</span>
+                      <p className="font-bold text-amber-700">₹{aff.pendingInr}</p>
+                    </div>
+                    <div className="rounded-xl bg-[#FAF7F2] p-2.5">
+                      <span className="text-[11px] text-[#78716C]">Approved</span>
+                      <p className="font-bold text-emerald-700">₹{aff.approvedInr}</p>
+                    </div>
+                    <div className="rounded-xl bg-[#FAF7F2] p-2.5">
+                      <span className="text-[11px] text-[#78716C]">Paid</span>
+                      <p className="font-bold text-[#1C1917]">₹{aff.totalPaidInr}</p>
+                    </div>
+                    <div className="rounded-xl bg-[#FFF7ED] border border-[#FED7AA] p-2.5">
+                      <span className="text-[11px] text-[#9A3412]">Balance Due</span>
+                      <p className="font-bold text-[#C2410C]">₹{aff.balanceDueInr}</p>
+                    </div>
+                  </div>
+
+                  {payoutForId === aff.id && (
+                    <form
+                      onSubmit={(e) => handleRecordPayout(e, aff.id)}
+                      className="flex flex-wrap items-center gap-2 rounded-xl bg-[#FAF7F2] border border-[#E7E0D6] p-3"
+                    >
+                      <input
+                        required
+                        type="number"
+                        min={1}
+                        placeholder="Amount INR"
+                        value={payoutAmount}
+                        onChange={(e) => setPayoutAmount(e.target.value)}
+                        className="w-28 rounded-lg border border-[#D6CFC4] bg-white px-3 py-1.5 text-xs"
+                      />
+                      <input
+                        required
+                        type="text"
+                        placeholder="UPI / UTR Reference Note"
+                        value={payoutNote}
+                        onChange={(e) => setPayoutNote(e.target.value)}
+                        className="flex-1 min-w-[200px] rounded-lg border border-[#D6CFC4] bg-white px-3 py-1.5 text-xs"
+                      />
+                      <button
+                        type="submit"
+                        className="rounded-lg bg-emerald-700 px-3.5 py-1.5 font-semibold text-white hover:bg-emerald-800 cursor-pointer"
+                      >
+                        Save Payout
+                      </button>
+                    </form>
+                  )}
+
+                  {aff.payouts.length > 0 && (
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {aff.payouts.map((p) => (
+                        <span
+                          key={p.id}
+                          className="rounded-lg bg-emerald-50 border border-emerald-200 px-2.5 py-1 text-[11px] text-emerald-800"
+                        >
+                          Paid ₹{p.amountInr} · {p.referenceNote}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))
             )}

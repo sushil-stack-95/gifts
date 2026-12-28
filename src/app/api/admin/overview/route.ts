@@ -12,7 +12,7 @@ export async function GET() {
 
   await ensureCatalogSeeded();
 
-  const [products, orders, returns, webhooks, alerts] = await Promise.all([
+  const [products, orders, returns, webhooks, alerts, affiliates] = await Promise.all([
     prisma.product.findMany({
       include: { variants: { orderBy: { priceInr: "asc" } } },
       orderBy: [{ featured: "desc" }, { createdAt: "desc" }],
@@ -50,6 +50,13 @@ export async function GET() {
       orderBy: { createdAt: "desc" },
       take: 20,
     }),
+    prisma.affiliate.findMany({
+      include: {
+        orders: { select: { commissionInr: true, commissionStatus: true } },
+        payouts: { orderBy: { createdAt: "desc" }, take: 5 },
+      },
+      orderBy: { createdAt: "desc" },
+    }),
   ]);
 
   const activeOrders = orders.filter((o) => o.status !== "CANCELLED");
@@ -61,6 +68,37 @@ export async function GET() {
   ).length;
 
   const openReturnsCount = returns.filter((r) => r.status === "SUBMITTED" || r.status === "UNDER_REVIEW").length;
+
+  const enrichedAffiliates = affiliates.map((a) => {
+    const valid = a.orders.filter((o) => o.commissionStatus !== "CANCELLED");
+    const pendingInr = valid
+      .filter((o) => o.commissionStatus === "PENDING")
+      .reduce((sum, o) => sum + o.commissionInr, 0);
+    const approvedInr = valid
+      .filter((o) => o.commissionStatus === "APPROVED")
+      .reduce((sum, o) => sum + o.commissionInr, 0);
+    const totalEarnedInr = valid.reduce((sum, o) => sum + o.commissionInr, 0);
+
+    return {
+      id: a.id,
+      name: a.name,
+      email: a.email,
+      phone: a.phone,
+      code: a.code,
+      upiId: a.upiId,
+      commissionPercent: a.commissionPercent,
+      discountPercent: a.discountPercent,
+      active: a.active,
+      totalClicks: a.totalClicks,
+      totalOrders: valid.length,
+      pendingInr,
+      approvedInr,
+      totalEarnedInr,
+      totalPaidInr: a.totalPaidInr,
+      balanceDueInr: Math.max(0, totalEarnedInr - a.totalPaidInr),
+      payouts: a.payouts,
+    };
+  });
 
   return NextResponse.json({
     summary: {
@@ -83,6 +121,7 @@ export async function GET() {
       siteUrl: process.env.NEXT_PUBLIC_SITE_URL || "https://gifts.vibears.in",
     },
     alerts,
+    affiliates: enrichedAffiliates,
     products,
     orders,
     returns,

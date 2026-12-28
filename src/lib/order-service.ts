@@ -13,6 +13,7 @@ import { QikinkError } from "@/lib/qikink/types";
 import { dispatchCustomerNotifications } from "@/lib/notifications";
 import { raiseAdminAlert } from "@/lib/admin-alerts";
 import { getSiteUrl } from "@/lib/seo-data";
+import { calculateAffiliateAmounts, normalizeAffiliateCode } from "@/lib/affiliate";
 
 export const GIFT_WRAP_FEE_INR = 79;
 export const BULK_REVIEW_LIMIT = 25;
@@ -41,6 +42,7 @@ export interface OrderItemInput {
 export interface OrderPayloadInput {
   paymentMethod?: PaymentMethod;
   courierRule?: string;
+  affiliateCode?: string;
   customerName?: string;
   customerPhone?: string;
   customerEmail?: string;
@@ -62,14 +64,23 @@ export function generateOrderRef(): string {
 
 export function calculateNetMarginInr(params: {
   subtotalInr: number;
+  discountInr?: number;
   giftWrapFeeInr: number;
   estimatedCostInr: number;
+  commissionInr?: number;
   paymentMethod: PaymentMethod;
   orderValueInr: number;
 }): number {
   // ~2% Razorpay fee on prepaid orders, 0 gateway fee on COD
   const gatewayFee = params.paymentMethod === "prepaid" ? Math.round(params.orderValueInr * 0.02) : 0;
-  return params.subtotalInr + params.giftWrapFeeInr - params.estimatedCostInr - gatewayFee;
+  return (
+    params.subtotalInr -
+    (params.discountInr ?? 0) +
+    params.giftWrapFeeInr -
+    params.estimatedCostInr -
+    (params.commissionInr ?? 0) -
+    gatewayFee
+  );
 }
 
 export async function buildAndCreateLocalOrder(
@@ -196,14 +207,29 @@ export async function buildAndCreateLocalOrder(
     });
   }
 
+  const cleanAffCode = normalizeAffiliateCode(body.affiliateCode);
+  const affiliate = cleanAffCode
+    ? await prisma.affiliate.findFirst({ where: { code: cleanAffCode, active: true } })
+    : null;
+
+  const { discountInr, commissionInr } = affiliate
+    ? calculateAffiliateAmounts({
+        subtotalInr,
+        discountPercent: affiliate.discountPercent,
+        commissionPercent: affiliate.commissionPercent,
+      })
+    : { discountInr: 0, commissionInr: 0 };
+
   const courierRes = await getMfCourierQuotes({ pincode, paymentMethod });
   const selectedQuote = selectCourierFromQuotes(courierRes.couriers, courierRule);
   const shippingInr = selectedQuote?.price_inr ?? (paymentMethod === "cod" ? 104 : 69);
-  const orderValueInr = subtotalInr + giftWrapFeeInr + shippingInr;
+  const orderValueInr = Math.max(1, subtotalInr - discountInr + giftWrapFeeInr + shippingInr);
   const netMarginInr = calculateNetMarginInr({
     subtotalInr,
+    discountInr,
     giftWrapFeeInr,
     estimatedCostInr,
+    commissionInr,
     paymentMethod,
     orderValueInr,
   });
@@ -220,11 +246,16 @@ export async function buildAndCreateLocalOrder(
       paymentStatus: isBulkReview ? "pending" : options.paymentStatus,
       paymentReference: options.paymentReference || null,
       subtotalInr,
+      discountInr,
       giftWrapFeeInr,
       shippingInr,
       orderValueInr,
       estimatedCostInr,
+      commissionInr,
+      commissionStatus: affiliate ? "PENDING" : "NONE",
       netMarginInr,
+      affiliateId: affiliate?.id || null,
+      affiliateCode: affiliate?.code || null,
       courierRule,
       courierName: selectedQuote?.courier_name || null,
       estimatedDays: selectedQuote?.estimated_days || null,

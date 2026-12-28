@@ -16,10 +16,13 @@ import {
   ShieldCheck,
   ShoppingBag,
   Star,
+  Tag,
   Trash2,
   Truck,
 } from "lucide-react";
 import { GIFT_WRAP_PRICE_INR, useCart } from "@/lib/cart-context";
+import { REF_STORAGE_KEY } from "@/components/AffiliateTracker";
+import { normalizeAffiliateCode } from "@/lib/affiliate";
 
 interface CourierQuote {
   courier_name: string;
@@ -66,6 +69,107 @@ export default function CartPage() {
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  // Affiliate / Referral discount state
+  const [refInput, setRefInput] = useState("");
+  const [appliedRefCode, setAppliedRefCode] = useState<string | null>(null);
+  const [appliedPartnerName, setAppliedPartnerName] = useState<string | null>(null);
+  const [appliedDiscountPercent, setAppliedDiscountPercent] = useState(0);
+  const [validatingRef, setValidatingRef] = useState(false);
+  const [refError, setRefError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    let storedCode = "";
+    try {
+      storedCode = normalizeAffiliateCode(window.localStorage.getItem(REF_STORAGE_KEY));
+    } catch {
+      storedCode = "";
+    }
+    if (!storedCode) return;
+
+    const verifyStored = async () => {
+      try {
+        const res = await fetch(
+          `/api/affiliates/validate?code=${encodeURIComponent(storedCode)}`
+        );
+        const data = (await res.json()) as {
+          valid?: boolean;
+          code?: string;
+          partnerName?: string;
+          discountPercent?: number;
+        };
+        if (cancelled) return;
+        if (res.ok && data.valid && data.code) {
+          setRefInput(data.code);
+          setAppliedRefCode(data.code);
+          setAppliedPartnerName(data.partnerName || null);
+          setAppliedDiscountPercent(Number(data.discountPercent ?? 0));
+          setRefError(null);
+        }
+      } catch {
+        // Ignore silent auto-restore failure
+      }
+    };
+
+    void verifyStored();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleApplyRefCode = async () => {
+    const cleaned = normalizeAffiliateCode(refInput);
+    if (!cleaned) {
+      setRefError("Enter a valid affiliate or promo code");
+      return;
+    }
+    setValidatingRef(true);
+    setRefError(null);
+    try {
+      const res = await fetch(`/api/affiliates/validate?code=${encodeURIComponent(cleaned)}`);
+      const data = (await res.json()) as {
+        valid?: boolean;
+        code?: string;
+        partnerName?: string;
+        discountPercent?: number;
+        error?: string;
+      };
+      if (!res.ok || !data.valid || !data.code) {
+        setRefError(data.error || "Invalid or paused referral code");
+        setAppliedRefCode(null);
+        setAppliedPartnerName(null);
+        setAppliedDiscountPercent(0);
+        return;
+      }
+      setRefInput(data.code);
+      setAppliedRefCode(data.code);
+      setAppliedPartnerName(data.partnerName || null);
+      setAppliedDiscountPercent(Number(data.discountPercent ?? 0));
+      try {
+        window.localStorage.setItem(REF_STORAGE_KEY, data.code);
+      } catch {
+        // Ignore storage error
+      }
+    } catch {
+      setRefError("Unable to verify referral code right now");
+    } finally {
+      setValidatingRef(false);
+    }
+  };
+
+  const handleRemoveRefCode = () => {
+    setAppliedRefCode(null);
+    setAppliedPartnerName(null);
+    setAppliedDiscountPercent(0);
+    setRefInput("");
+    setRefError(null);
+    try {
+      window.localStorage.removeItem(REF_STORAGE_KEY);
+    } catch {
+      // Ignore storage error
+    }
+  };
 
   useEffect(() => {
     if (!/^\d{6}$/.test(pincode)) return;
@@ -124,7 +228,9 @@ export default function CartPage() {
   })();
 
   const shippingInr = activeCourier?.price_inr ?? 0;
-  const grandTotalInr = subtotalInr + giftWrapFeeInr + shippingInr;
+  const discountInr =
+    appliedDiscountPercent > 0 ? Math.round((subtotalInr * appliedDiscountPercent) / 100) : 0;
+  const grandTotalInr = Math.max(1, subtotalInr - discountInr + giftWrapFeeInr + shippingInr);
   const isBulkOrder = totalCount > 25;
 
   const suppliersInCart = Array.from(
@@ -209,6 +315,7 @@ export default function CartPage() {
       customerName,
       customerPhone,
       customerEmail,
+      affiliateCode: appliedRefCode || undefined,
       shippingAddress: { line1, line2, city, state, pincode },
       items: items.map((item) => ({
         sku: item.sku,
@@ -774,11 +881,62 @@ export default function CartPage() {
               </div>
             )}
 
+            {/* Referral / Creator Promo Code */}
+            <div className="rounded-2xl border border-[#E7E0D6] bg-[#FAF7F2] p-3.5 space-y-2 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-[#1C1917] flex items-center gap-1.5">
+                  <Tag className="h-3.5 w-3.5 text-[#C2410C]" />
+                  Creator / Referral Code
+                </span>
+                {appliedRefCode && (
+                  <button
+                    type="button"
+                    onClick={handleRemoveRefCode}
+                    className="text-[11px] font-semibold text-[#78716C] hover:text-[#C2410C] cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  placeholder="Enter code (e.g. RIYA10)"
+                  value={refInput}
+                  onChange={(e) => setRefInput(e.target.value.toUpperCase())}
+                  className="flex-1 rounded-xl border border-[#D6CFC4] bg-white px-3 py-1.5 font-mono text-xs uppercase focus:border-[#C2410C] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={validatingRef || !refInput.trim()}
+                  onClick={handleApplyRefCode}
+                  className="rounded-xl bg-[#1C1917] px-3.5 py-1.5 font-semibold text-white hover:bg-[#C2410C] disabled:opacity-50 cursor-pointer"
+                >
+                  {validatingRef ? "..." : "Apply"}
+                </button>
+              </div>
+
+              {appliedRefCode && appliedDiscountPercent > 0 && (
+                <p className="text-[11px] font-semibold text-emerald-700">
+                  {appliedRefCode} applied ({appliedDiscountPercent}% off ·{" "}
+                  {appliedPartnerName || "Partner Referral"})
+                </p>
+              )}
+              {refError && <p className="text-[11px] text-red-600">{refError}</p>}
+            </div>
+
             <div className="border-t border-[#F2ECE3] pt-4 space-y-2 text-sm">
               <div className="flex justify-between text-[#57534E]">
                 <span>Gift Items Subtotal</span>
                 <span>₹{subtotalInr}</span>
               </div>
+              {discountInr > 0 && (
+                <div className="flex justify-between text-emerald-700 font-medium">
+                  <span>Referral Discount ({appliedRefCode})</span>
+                  <span>-₹{discountInr}</span>
+                </div>
+              )}
               <div className="flex justify-between text-[#57534E]">
                 <span>Premium Gift Wrapping</span>
                 <span>₹{giftWrapFeeInr}</span>
