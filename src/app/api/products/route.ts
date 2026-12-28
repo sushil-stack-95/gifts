@@ -1,8 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
+import { connection, NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { ensureCatalogSeeded } from "@/lib/catalog-sync";
 
 export async function GET(request: NextRequest) {
+  await connection();
   await ensureCatalogSeeded();
 
   const category = request.nextUrl.searchParams.get("category")?.toUpperCase();

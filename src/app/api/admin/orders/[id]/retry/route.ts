@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { MerchFactoryError } from "@/lib/merchfactory/types";
+import { QikinkError } from "@/lib/qikink/types";
 import { dispatchCustomerNotifications } from "@/lib/notifications";
 import { submitOrderToMerchFactory } from "@/lib/order-service";
 import { prisma } from "@/lib/prisma";
@@ -60,10 +61,11 @@ export async function POST(
     return NextResponse.json({ order: updated, retried: true });
   } catch (error) {
     const isMf = error instanceof MerchFactoryError;
+    const isQk = error instanceof QikinkError;
     const failed = await prisma.order.findUnique({ where: { id: order.id } });
     return NextResponse.json(
       { order: failed, error: failed?.lastErrorMessage || "Retry failed", code: failed?.lastErrorCode },
-      { status: isMf ? error.status : 502 }
+      { status: isMf ? error.status : isQk ? error.status : 502 }
     );
   }
 }

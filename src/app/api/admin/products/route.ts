@@ -42,6 +42,7 @@ export async function POST(request: NextRequest) {
       printDpi?: number;
       featured?: boolean;
       active?: boolean;
+      supplier?: string;
       mfProductId?: string;
       variants?: VariantInput[];
     };
@@ -52,6 +53,7 @@ export async function POST(request: NextRequest) {
     const description = (body.description || tagline).trim();
     const category = (body.category || "BIRTHDAY").toUpperCase();
     const printMethod = (body.printMethod || "SUBLIMATION").toUpperCase();
+    const supplier = (body.supplier || "MERCH_FACTORY").toUpperCase() === "QIKINK" ? "QIKINK" : "MERCH_FACTORY";
     const basePriceInr = Math.max(1, Math.round(Number(body.basePriceInr) || 499));
     const variantsInput = Array.isArray(body.variants) ? body.variants : [];
 
@@ -105,6 +107,7 @@ export async function POST(request: NextRequest) {
         printDpi: Math.max(150, Math.round(Number(body.printDpi) || 300)),
         featured: Boolean(body.featured),
         active: body.active ?? true,
+        supplier,
         mfProductId: body.mfProductId?.trim() || null,
         variants: {
           create: variantsInput.map((v) => ({

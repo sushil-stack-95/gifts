@@ -23,6 +23,7 @@ model Product {
   printDpi       Int              @default(300)
   featured       Boolean          @default(false)
   active         Boolean          @default(true)
+  supplier       String           @default("MERCH_FACTORY") // MERCH_FACTORY | QIKINK
   mfProductId    String?
   variants       ProductVariant[]
   createdAt      DateTime         @default(now())
@@ -50,7 +51,9 @@ model ProductVariant {
 model Order {
   id                  String            @id @default(cuid())
   orderRef            String            @unique
+  supplier            String            @default("MERCH_FACTORY") // MERCH_FACTORY | QIKINK
   mfOrderId           String?
+  qikinkOrderId       String?
   status              String            @default("PENDING_PAYMENT")
   paymentMethod       String // prepaid | cod
   paymentStatus       String            @default("pending")

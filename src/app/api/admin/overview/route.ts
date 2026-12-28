@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { ensureCatalogSeeded } from "@/lib/catalog-sync";
 import { isMerchFactoryDryRun } from "@/lib/merchfactory/client";
+import { getQikinkEnvLabel, isQikinkDryRun } from "@/lib/qikink/client";
 import { prisma } from "@/lib/prisma";
 
 export async function GET() {
@@ -76,6 +77,9 @@ export async function GET() {
       mfApiKeySet: Boolean((process.env.MF_API_KEY || "").trim() && !process.env.MF_API_KEY?.includes("replace_with")),
       webhookSecretSet: Boolean((process.env.MF_WEBHOOK_SECRET || "").trim()),
       razorpaySet: Boolean((process.env.RAZORPAY_KEY_ID || "").trim() && (process.env.RAZORPAY_KEY_SECRET || "").trim()),
+      qikinkSet: Boolean((process.env.QIKINK_CLIENT_ID || "").trim() && (process.env.QIKINK_CLIENT_SECRET || "").trim()),
+      qikinkDryRun: isQikinkDryRun(),
+      qikinkEnv: getQikinkEnvLabel(),
       siteUrl: process.env.NEXT_PUBLIC_SITE_URL || "https://gifts.vibears.in",
     },
     alerts,

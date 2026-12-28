@@ -8,8 +8,11 @@ import {
   selectCourierFromQuotes,
 } from "@/lib/merchfactory/client";
 import { MerchFactoryError, PaymentMethod } from "@/lib/merchfactory/types";
+import { createQikinkOrder, formatQikinkOrderNumber } from "@/lib/qikink/client";
+import { QikinkError } from "@/lib/qikink/types";
 import { dispatchCustomerNotifications } from "@/lib/notifications";
 import { raiseAdminAlert } from "@/lib/admin-alerts";
+import { getSiteUrl } from "@/lib/seo-data";
 
 export const GIFT_WRAP_FEE_INR = 79;
 export const BULK_REVIEW_LIMIT = 25;
@@ -113,6 +116,17 @@ export async function buildAndCreateLocalOrder(
   });
   const variantBySku = new Map(variants.map((v) => [v.sku, v]));
 
+  const orderSuppliers = new Set(variants.map((v) => v.product.supplier || "MERCH_FACTORY"));
+  if (orderSuppliers.size > 1) {
+    throw new MerchFactoryError({
+      message:
+        "Please place Merch Factory items and Qikink items in separate orders so shipping & fulfillment route cleanly.",
+      status: 400,
+      code: "API_ERROR",
+    });
+  }
+  const orderSupplier = Array.from(orderSuppliers)[0] || "MERCH_FACTORY";
+
   let subtotalInr = 0;
   let giftWrapFeeInr = 0;
   let estimatedCostInr = 0;
@@ -200,6 +214,7 @@ export async function buildAndCreateLocalOrder(
   const order = await prisma.order.create({
     data: {
       orderRef,
+      supplier: orderSupplier,
       status: isBulkReview ? "BULK_REVIEW_REQUIRED" : options.initialStatus,
       paymentMethod,
       paymentStatus: isBulkReview ? "pending" : options.paymentStatus,
@@ -267,6 +282,96 @@ export async function submitOrderToMerchFactory(orderId: string) {
   };
 
   try {
+    if (order.supplier === "QIKINK") {
+      const siteUrl = getSiteUrl();
+      const nameParts = order.customerName.trim().split(/\s+/);
+      const firstName = nameParts[0] || order.customerName;
+      const lastName = nameParts.slice(1).join(" ") || undefined;
+
+      const lineItems = order.items.map((item) => {
+        const custom = JSON.parse(item.customizationJson) as {
+          printReadyExportUrl?: string | null;
+          photoUrl?: string | null;
+        };
+        const relativeArt = custom.printReadyExportUrl || custom.photoUrl || null;
+        const publicDesignUrl = relativeArt
+          ? relativeArt.startsWith("http")
+            ? relativeArt
+            : `${siteUrl}${relativeArt}`
+          : null;
+
+        if (publicDesignUrl) {
+          return {
+            search_from_my_products: 0 as const,
+            quantity: String(item.quantity),
+            price: String(item.unitPriceInr),
+            sku: item.sku,
+            designs: [
+              {
+                design_code: `DES_${item.sku.slice(0, 10)}`,
+                design_link: publicDesignUrl,
+                mockup_link: publicDesignUrl,
+              },
+            ],
+          };
+        }
+
+        return {
+          search_from_my_products: 1 as const,
+          quantity: String(item.quantity),
+          price: String(item.unitPriceInr),
+          sku: item.sku,
+        };
+      });
+
+      const qkRes = await createQikinkOrder({
+        order_number: formatQikinkOrderNumber(order.orderRef),
+        gateway: order.paymentMethod === "cod" ? "COD" : "PREPAID",
+        total_order_value: String(order.orderValueInr),
+        line_items: lineItems,
+        shipping_address: {
+          first_name: firstName,
+          last_name: lastName,
+          address1: address.line1 || "",
+          address2: address.line2 || undefined,
+          phone: order.customerPhone,
+          email: order.customerEmail,
+          city: address.city || "",
+          province: address.state || "",
+          zip: address.pincode || "",
+          country_code: "IN",
+        },
+      });
+
+      const updatedQikinkOrder = await prisma.order.update({
+        where: { id: order.id },
+        data: {
+          qikinkOrderId: qkRes.order_id,
+          status: qkRes.status || "PROCESSING",
+          courierName: order.courierName || "Qikink Courier Partner",
+          lastErrorCode: null,
+          lastErrorMessage: null,
+        },
+        include: {
+          items: true,
+          notifications: { orderBy: { createdAt: "desc" } },
+          returnRequests: { orderBy: { createdAt: "desc" } },
+        },
+      });
+
+      await dispatchCustomerNotifications({
+        orderId: updatedQikinkOrder.id,
+        orderRef: updatedQikinkOrder.orderRef,
+        customerName: updatedQikinkOrder.customerName,
+        customerPhone: updatedQikinkOrder.customerPhone,
+        customerEmail: updatedQikinkOrder.customerEmail,
+        eventLabel: "Job Card Created (Qikink)",
+        message: `Your custom gift order ${updatedQikinkOrder.orderRef} is confirmed and queued for 300 DPI Qikink printing.`,
+      });
+
+      return { order: updatedQikinkOrder, dryRun: qkRes.dryRun };
+    }
+
     const mfResponse = await createMfOrder({
       order_ref: order.orderRef,
       payment_method: order.paymentMethod === "cod" ? "cod" : "prepaid",
@@ -318,7 +423,8 @@ export async function submitOrderToMerchFactory(orderId: string) {
     return { order: updatedOrder, dryRun: mfResponse.dryRun };
   } catch (mfError) {
     const isMf = mfError instanceof MerchFactoryError;
-    const errCode = isMf ? mfError.code : "API_ERROR";
+    const isQk = mfError instanceof QikinkError;
+    const errCode = isMf ? mfError.code : isQk ? mfError.code : "API_ERROR";
     const errMsg = mfError instanceof Error ? mfError.message : "Fulfillment submission error";
 
     const failedOrder = await prisma.order.update({

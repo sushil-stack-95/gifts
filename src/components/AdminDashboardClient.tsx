@@ -51,6 +51,7 @@ interface AdminProduct {
   printDpi: number;
   featured: boolean;
   active: boolean;
+  supplier: string;
   mfProductId: string | null;
   variants: AdminVariant[];
 }
@@ -58,7 +59,9 @@ interface AdminProduct {
 interface AdminOrder {
   id: string;
   orderRef: string;
+  supplier: string;
   mfOrderId: string | null;
+  qikinkOrderId: string | null;
   status: string;
   paymentMethod: string;
   paymentStatus: string;
@@ -157,6 +160,9 @@ interface OverviewResponse {
     mfApiKeySet: boolean;
     webhookSecretSet: boolean;
     razorpaySet: boolean;
+    qikinkSet: boolean;
+    qikinkDryRun: boolean;
+    qikinkEnv: string;
     siteUrl: string;
   };
   alerts: AdminAlertItem[];
@@ -199,12 +205,30 @@ export function AdminDashboardClient({
   const [newProdTagline, setNewProdTagline] = useState("");
   const [newProdCategory, setNewProdCategory] = useState("BIRTHDAY");
   const [newProdMethod, setNewProdMethod] = useState("SUBLIMATION");
+  const [newProdSupplier, setNewProdSupplier] = useState("MERCH_FACTORY");
   const [newProdPrice, setNewProdPrice] = useState("499");
   const [newProdCost, setNewProdCost] = useState("220");
   const [newProdSku, setNewProdSku] = useState("");
   const [newProdColorName, setNewProdColorName] = useState("Snow White");
   const [newProdColorHex, setNewProdColorHex] = useState("#FFFFFF");
   const [newProdSize, setNewProdSize] = useState("Standard");
+
+  // Qikink Starter Catalog
+  const [showQikinkStarter, setShowQikinkStarter] = useState(false);
+  const [qikinkTemplates, setQikinkTemplates] = useState<
+    Array<{
+      id: string;
+      name: string;
+      category: string;
+      printMethod: string;
+      description: string;
+      costPriceInr: number;
+      defaultSku: string;
+      alreadyMapped: boolean;
+    }>
+  >([]);
+  const [qikinkMarkup, setQikinkMarkup] = useState("120");
+  const [loadingQikink, setLoadingQikink] = useState(false);
 
   // 1-Click Merch Factory Importer
   const [showImporter, setShowImporter] = useState(false);
@@ -315,6 +339,7 @@ export function AdminDashboardClient({
         tagline: newProdTagline,
         category: newProdCategory,
         printMethod: newProdMethod,
+        supplier: newProdSupplier,
         basePriceInr: priceNum,
         printWidthPx: preset.width,
         printHeightPx: preset.height,
@@ -345,6 +370,42 @@ export function AdminDashboardClient({
     setNewProdSku("");
     setShowNewProduct(false);
     showBanner("New product & SKU added to live catalog.");
+    await loadOverview();
+  };
+
+  const handleOpenQikinkStarter = async () => {
+    if (showQikinkStarter) {
+      setShowQikinkStarter(false);
+      return;
+    }
+    setShowQikinkStarter(true);
+    setLoadingQikink(true);
+    try {
+      const res = await fetch("/api/admin/products/qikink-templates");
+      const json = (await res.json()) as { templates?: typeof qikinkTemplates };
+      setQikinkTemplates(json.templates || []);
+    } finally {
+      setLoadingQikink(false);
+    }
+  };
+
+  const handleImportQikinkTemplate = async (templateId: string, name: string) => {
+    const res = await fetch("/api/admin/products/qikink-templates", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        templateId,
+        markupPercent: Number(qikinkMarkup) || 120,
+      }),
+    });
+    const json = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      showBanner(json.error || "Could not add Qikink product");
+      return;
+    }
+    showBanner(`Added Qikink product "${name}" with ${qikinkMarkup}% markup.`);
+    await handleOpenQikinkStarter();
+    setShowQikinkStarter(true);
     await loadOverview();
   };
 
@@ -782,6 +843,14 @@ export function AdminDashboardClient({
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
+                onClick={handleOpenQikinkStarter}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#2A9D8F] bg-white px-4 py-2 text-xs font-semibold text-[#115E59] hover:bg-[#F0FDFA] cursor-pointer"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {showQikinkStarter ? "Close Qikink Catalog" : "1-Click Qikink Catalog (₹121+ Mugs)"}
+              </button>
+              <button
+                type="button"
                 onClick={handleOpenImporter}
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#1C1917] bg-white px-4 py-2 text-xs font-semibold text-[#1C1917] hover:bg-[#FAF7F2] cursor-pointer"
               >
@@ -798,6 +867,72 @@ export function AdminDashboardClient({
               </button>
             </div>
           </div>
+
+          {/* 1-Click Qikink Starter Catalog */}
+          {showQikinkStarter && (
+            <div className="rounded-3xl border border-[#99F6E4] bg-[#F0FDFA] p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-serif text-lg font-bold text-[#1C1917]">
+                    Qikink Low-Cost Starter Catalog (Dynamic 300 DPI API)
+                  </h3>
+                  <p className="text-xs text-[#57534E]">
+                    Supports customer-uploaded photos &amp; live customizer PNGs automatically via
+                    Qikink design_link.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 text-xs">
+                  <input
+                    type="number"
+                    min={10}
+                    max={400}
+                    value={qikinkMarkup}
+                    onChange={(e) => setQikinkMarkup(e.target.value)}
+                    className="w-20 rounded-xl border border-[#D6CFC4] bg-white px-3 py-1.5"
+                  />
+                  <span className="font-semibold text-[#57534E]">% markup</span>
+                </div>
+              </div>
+              {loadingQikink ? (
+                <p className="text-xs text-[#78716C]">Loading Qikink templates...</p>
+              ) : (
+                <div className="grid gap-3 md:grid-cols-3">
+                  {qikinkTemplates.map((tpl) => {
+                    const estSell = Math.round(
+                      tpl.costPriceInr * (1 + (Number(qikinkMarkup) || 120) / 100)
+                    );
+                    return (
+                      <div
+                        key={tpl.id}
+                        className="rounded-2xl border border-[#CCFBF1] bg-white p-4 flex flex-col justify-between space-y-3 text-xs"
+                      >
+                        <div>
+                          <span className="rounded-full bg-[#CCFBF1] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#115E59]">
+                            QIKINK • {tpl.category}
+                          </span>
+                          <p className="mt-2 font-serif text-base font-bold text-[#1C1917]">
+                            {tpl.name}
+                          </p>
+                          <p className="mt-1 text-[#57534E]">{tpl.description}</p>
+                          <p className="mt-2 font-mono text-[11px] text-[#78716C]">
+                            Cost ₹{tpl.costPriceInr} → Sell ~₹{estSell} • SKU {tpl.defaultSku}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={tpl.alreadyMapped}
+                          onClick={() => handleImportQikinkTemplate(tpl.id, tpl.name)}
+                          className="rounded-full bg-[#115E59] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0F766E] disabled:opacity-50 cursor-pointer"
+                        >
+                          {tpl.alreadyMapped ? "Already in Catalog" : "Add Qikink Product"}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* 1-Click Merch Factory Importer */}
           {showImporter && (
@@ -938,6 +1073,14 @@ export function AdminDashboardClient({
                   <option value="DTG_EMBROIDERY">DTG &amp; Embroidery (3000×3600 @ 300 DPI)</option>
                   <option value="LASER_ENGRAVING">Laser Engraving (1800×1200 @ 300 DPI)</option>
                 </select>
+                <select
+                  value={newProdSupplier}
+                  onChange={(e) => setNewProdSupplier(e.target.value)}
+                  className="rounded-xl border border-[#D6CFC4] bg-white px-3.5 py-2 text-sm"
+                >
+                  <option value="MERCH_FACTORY">Supplier: Merch Factory</option>
+                  <option value="QIKINK">Supplier: Qikink</option>
+                </select>
                 <input
                   required
                   type="number"
@@ -1005,6 +1148,15 @@ export function AdminDashboardClient({
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold ${
+                          product.supplier === "QIKINK"
+                            ? "bg-teal-100 text-teal-800"
+                            : "bg-orange-100 text-orange-800"
+                        }`}
+                      >
+                        {product.supplier}
+                      </span>
                       <span className="rounded-full bg-[#F5EFE6] px-2.5 py-0.5 text-[11px] font-semibold text-[#9A3412]">
                         {product.category}
                       </span>
@@ -1242,6 +1394,15 @@ export function AdminDashboardClient({
                           <span className="rounded-full bg-[#1C1917] px-2.5 py-0.5 text-[10px] font-semibold text-white">
                             {order.status}
                           </span>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 font-mono text-[10px] font-bold ${
+                              order.supplier === "QIKINK"
+                                ? "bg-teal-100 text-teal-800"
+                                : "bg-orange-100 text-orange-800"
+                            }`}
+                          >
+                            {order.supplier}
+                          </span>
                           <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-800">
                             Margin ₹{order.netMarginInr}
                           </span>
@@ -1466,7 +1627,7 @@ export function AdminDashboardClient({
                 <ShieldCheck className="h-5 w-5 text-[#C2410C]" />
                 Production Readiness Checklist
               </h2>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 text-xs">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6 text-xs">
                 <div className="rounded-xl bg-[#FAF7F2] border border-[#EFE9DF] p-3">
                   <span className="text-[#78716C]">MF_API_KEY</span>
                   <p className="mt-1 font-semibold flex items-center gap-1">
@@ -1487,6 +1648,19 @@ export function AdminDashboardClient({
                       }`}
                     />
                     {data.configStatus.webhookSecretSet ? "Configured" : "Missing"}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-[#FAF7F2] border border-[#EFE9DF] p-3">
+                  <span className="text-[#78716C]">Qikink API</span>
+                  <p className="mt-1 font-semibold flex items-center gap-1">
+                    <CheckCircle2
+                      className={`h-3.5 w-3.5 ${
+                        data.configStatus.qikinkSet ? "text-emerald-600" : "text-amber-600"
+                      }`}
+                    />
+                    {data.configStatus.qikinkSet
+                      ? `${data.configStatus.qikinkEnv.toUpperCase()} (${data.configStatus.qikinkDryRun ? "Dry-run" : "Live"})`
+                      : "Dry-run"}
                   </p>
                 </div>
                 <div className="rounded-xl bg-[#FAF7F2] border border-[#EFE9DF] p-3">
