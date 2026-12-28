@@ -20,10 +20,11 @@ export interface QikinkStarterTemplate {
 const QIKINK_TEMPLATES: QikinkStarterTemplate[] = [
   {
     id: "qk_mug_white_11oz",
-    name: "Qikink Classic White Ceramic Mug (11oz)",
+    name: "Classic White Ceramic Photo Mug (11oz)",
     category: "BIRTHDAY",
     printMethod: "SUBLIMATION",
-    description: "Budget-friendly 11oz sublimation ceramic mug (~₹121 base incl. 5% GST) supporting live dynamic customizer artwork.",
+    description:
+      "Glossy 11oz ceramic mug printed edge-to-edge in 300 DPI sublimation. Dishwasher-friendly and crafted for birthdays & daily keepsakes.",
     costPriceInr: 121,
     defaultSku: "QK-MUG-WHT-11OZ",
     size: "11oz",
@@ -34,10 +35,11 @@ const QIKINK_TEMPLATES: QikinkStarterTemplate[] = [
   },
   {
     id: "qk_mug_inner_color",
-    name: "Qikink Inner-Color Handle Mug (11oz)",
+    name: "Ruby Accent Ceramic Photo Mug (11oz)",
     category: "COUPLE",
     printMethod: "SUBLIMATION",
-    description: "Vibrant colored inside & handle 11oz ceramic mug (~₹158 base incl. GST) for anniversaries and birthdays.",
+    description:
+      "Vibrant colored rim & handle 11oz ceramic mug with crisp 300 DPI wraparound photo & quote printing for anniversaries and couples.",
     costPriceInr: 158,
     defaultSku: "QK-MUG-RED-11OZ",
     size: "11oz",
@@ -48,10 +50,11 @@ const QIKINK_TEMPLATES: QikinkStarterTemplate[] = [
   },
   {
     id: "qk_mug_magic_black",
-    name: "Qikink Magic Color-Changing Mug (11oz)",
+    name: "Heat-Reveal Magic Photo Mug (11oz)",
     category: "BIRTHDAY",
     printMethod: "SUBLIMATION",
-    description: "Heat-sensitive black mug (~₹210 base incl. GST) that reveals your custom 300 DPI photo when hot coffee is poured.",
+    description:
+      "Matte black heat-sensitive ceramic mug that reveals your custom 300 DPI photo and message when hot coffee or tea is poured.",
     costPriceInr: 210,
     defaultSku: "QK-MUG-MAGIC-11OZ",
     size: "11oz",
@@ -62,10 +65,11 @@ const QIKINK_TEMPLATES: QikinkStarterTemplate[] = [
   },
   {
     id: "qk_tee_cotton_unisex",
-    name: "Qikink 180 GSM 100% Cotton Custom Tee",
+    name: "Custom 180 GSM 100% Cotton Graphic Tee",
     category: "COUPLE",
     printMethod: "DTG_EMBROIDERY",
-    description: "Soft 180 GSM combed cotton T-shirt (~₹245 base) supporting dynamic 300 DPI DTG customizer prints.",
+    description:
+      "Soft 180 GSM combed ring-spun cotton T-shirt printed with breathable 300 DPI DTG inks for custom portraits, dates, and quotes.",
     costPriceInr: 245,
     defaultSku: "QK-TEE-BLK-M",
     size: "M",
@@ -76,10 +80,11 @@ const QIKINK_TEMPLATES: QikinkStarterTemplate[] = [
   },
   {
     id: "qk_hoodie_fleece",
-    name: "Qikink 320 GSM Cotton Fleece Custom Hoodie",
+    name: "Heavyweight 320 GSM Cotton Fleece Hoodie",
     category: "CORPORATE",
     printMethod: "DTG_EMBROIDERY",
-    description: "Heavyweight winter fleece hoodie (~₹590 base) tailored for corporate kits and personalized gifting.",
+    description:
+      "Warm 320 GSM 100% cotton French terry hoodie tailored for corporate welcome kits, team offsites, and personalized gifting.",
     costPriceInr: 590,
     defaultSku: "QK-HOOD-NVY-L",
     size: "L",
@@ -153,8 +158,8 @@ export async function POST(request: NextRequest) {
       description: tpl.description,
       category: tpl.category,
       printMethod: tpl.printMethod,
-      materialSpec: `Qikink POD • ${tpl.printMethod} • ${tpl.printWidthPx}×${tpl.printHeightPx} px @ 300 DPI`,
-      packagingSpec: "Protective packaging + Vibears Gifts quality check",
+      materialSpec: `${tpl.printMethod} • ${tpl.printWidthPx}×${tpl.printHeightPx} px @ 300 DPI`,
+      packagingSpec: "Protective bubble wrap + branded Vibears Gifts box",
       basePriceInr: sellingInr,
       printWidthPx: tpl.printWidthPx,
       printHeightPx: tpl.printHeightPx,

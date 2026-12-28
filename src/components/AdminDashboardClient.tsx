@@ -14,6 +14,7 @@ import {
   Lock,
   LogOut,
   Package,
+  Pencil,
   Plus,
   Printer,
   RefreshCw,
@@ -248,6 +249,21 @@ export function AdminDashboardClient({
   const [draftPrice, setDraftPrice] = useState("799");
   const [draftCost, setDraftCost] = useState("390");
 
+  // Edit Product & Variant SKU
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editTagline, setEditTagline] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [editCategory, setEditCategory] = useState("BIRTHDAY");
+  const [editBasePrice, setEditBasePrice] = useState("299");
+  const [editSupplier, setEditSupplier] = useState("QIKINK");
+
+  const [editingVariantId, setEditingVariantId] = useState<string | null>(null);
+  const [editVarSku, setEditVarSku] = useState("");
+  const [editVarLabel, setEditVarLabel] = useState("");
+  const [editVarPrice, setEditVarPrice] = useState("299");
+  const [editVarCost, setEditVarCost] = useState("121");
+
   const showBanner = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 4500);
@@ -464,6 +480,81 @@ export function AdminDashboardClient({
       body: JSON.stringify(patch),
     });
     if (res.ok) await loadOverview();
+  };
+
+  const handleStartEditProduct = (product: AdminProduct) => {
+    if (editingProductId === product.id) {
+      setEditingProductId(null);
+      return;
+    }
+    setEditingProductId(product.id);
+    setEditName(product.name);
+    setEditTagline(product.tagline);
+    setEditDescription(product.description);
+    setEditCategory(product.category);
+    setEditBasePrice(String(product.basePriceInr));
+    setEditSupplier(product.supplier || "MERCH_FACTORY");
+  };
+
+  const handleSaveEditProduct = async (e: React.FormEvent, productId: string) => {
+    e.preventDefault();
+    const res = await fetch(`/api/admin/products/${productId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: editName,
+        tagline: editTagline,
+        description: editDescription,
+        category: editCategory,
+        basePriceInr: Number(editBasePrice) || 299,
+        supplier: editSupplier,
+      }),
+    });
+    const json = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      showBanner(json.error || "Could not update product");
+      return;
+    }
+    setEditingProductId(null);
+    showBanner("Product details updated.");
+    await loadOverview();
+  };
+
+  const handleStartEditVariant = (v: AdminVariant) => {
+    if (editingVariantId === v.id) {
+      setEditingVariantId(null);
+      return;
+    }
+    setEditingVariantId(v.id);
+    setEditVarSku(v.sku);
+    setEditVarLabel(v.label);
+    setEditVarPrice(String(v.priceInr));
+    setEditVarCost(String(v.costPriceInr));
+  };
+
+  const handleSaveEditVariant = async (e: React.FormEvent, productId: string, variantId: string) => {
+    e.preventDefault();
+    const res = await fetch(`/api/admin/products/${productId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        variantUpdate: {
+          id: variantId,
+          sku: editVarSku,
+          label: editVarLabel,
+          priceInr: Number(editVarPrice) || 299,
+          costPriceInr: Number(editVarCost) || 121,
+        },
+      }),
+    });
+    const json = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      showBanner(json.error || "Could not update SKU");
+      return;
+    }
+    setEditingVariantId(null);
+    showBanner("Variant SKU & price updated.");
+    await loadOverview();
   };
 
   const handleToggleVariantStock = async (
@@ -1186,6 +1277,14 @@ export function AdminDashboardClient({
                     </Link>
                     <button
                       type="button"
+                      onClick={() => handleStartEditProduct(product)}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#D6CFC4] px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:border-[#C2410C] cursor-pointer"
+                    >
+                      <Pencil className="h-3 w-3" />
+                      Edit
+                    </button>
+                    <button
+                      type="button"
                       onClick={() =>
                         handleToggleProductField(product.id, { active: !product.active })
                       }
@@ -1213,6 +1312,83 @@ export function AdminDashboardClient({
                     </button>
                   </div>
                 </div>
+
+                {editingProductId === product.id && (
+                  <form
+                    onSubmit={(e) => handleSaveEditProduct(e, product.id)}
+                    className="rounded-xl bg-[#FAF7F2] border border-[#DFCBB2] p-4 space-y-3 text-xs"
+                  >
+                    <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                      <input
+                        required
+                        type="text"
+                        placeholder="Product Name"
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        className="rounded-lg border border-[#D6CFC4] bg-white px-3 py-1.5 font-semibold"
+                      />
+                      <input
+                        required
+                        type="text"
+                        placeholder="Tagline"
+                        value={editTagline}
+                        onChange={(e) => setEditTagline(e.target.value)}
+                        className="rounded-lg border border-[#D6CFC4] bg-white px-3 py-1.5"
+                      />
+                      <select
+                        value={editCategory}
+                        onChange={(e) => setEditCategory(e.target.value)}
+                        className="rounded-lg border border-[#D6CFC4] bg-white px-3 py-1.5"
+                      >
+                        <option value="BIRTHDAY">BIRTHDAY</option>
+                        <option value="CORPORATE">CORPORATE</option>
+                        <option value="FESTIVAL">FESTIVAL</option>
+                        <option value="COUPLE">COUPLE</option>
+                      </select>
+                      <div className="flex gap-2">
+                        <input
+                          required
+                          type="number"
+                          min={1}
+                          value={editBasePrice}
+                          onChange={(e) => setEditBasePrice(e.target.value)}
+                          className="w-24 rounded-lg border border-[#D6CFC4] bg-white px-2.5 py-1.5"
+                          title="Starting Price INR"
+                        />
+                        <select
+                          value={editSupplier}
+                          onChange={(e) => setEditSupplier(e.target.value)}
+                          className="flex-1 rounded-lg border border-[#D6CFC4] bg-white px-2.5 py-1.5"
+                        >
+                          <option value="MERCH_FACTORY">MERCH_FACTORY</option>
+                          <option value="QIKINK">QIKINK</option>
+                        </select>
+                      </div>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={editDescription}
+                      onChange={(e) => setEditDescription(e.target.value)}
+                      placeholder="Customer-facing product description"
+                      className="w-full rounded-lg border border-[#D6CFC4] bg-white px-3 py-1.5"
+                    />
+                    <div className="flex gap-2">
+                      <button
+                        type="submit"
+                        className="rounded-full bg-[#1C1917] px-4 py-1.5 font-semibold text-white hover:bg-[#C2410C] cursor-pointer"
+                      >
+                        Save Changes
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditingProductId(null)}
+                        className="rounded-full border border-[#D6CFC4] bg-white px-4 py-1.5 font-semibold text-[#57534E] cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
 
                 {variantDraftFor === product.id && (
                   <form
@@ -1277,39 +1453,107 @@ export function AdminDashboardClient({
                 )}
 
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                  {product.variants.map((v) => (
-                    <div
-                      key={v.id}
-                      className="flex items-center justify-between rounded-xl border border-[#EFE9DF] bg-[#FAF7F2] px-3 py-2 text-xs"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className="h-4 w-4 rounded-full border border-black/15 shrink-0"
-                          style={{ backgroundColor: v.colorHex }}
+                  {product.variants.map((v) =>
+                    editingVariantId === v.id ? (
+                      <form
+                        key={v.id}
+                        onSubmit={(e) => handleSaveEditVariant(e, product.id, v.id)}
+                        className="rounded-xl border border-[#C2410C] bg-[#FFF7ED] p-3 text-xs space-y-2"
+                      >
+                        <input
+                          required
+                          type="text"
+                          value={editVarSku}
+                          onChange={(e) => setEditVarSku(e.target.value)}
+                          placeholder="Supplier SKU"
+                          className="w-full rounded-lg border border-[#D6CFC4] bg-white px-2.5 py-1 font-mono text-[11px]"
                         />
-                        <div className="truncate">
-                          <p className="font-semibold text-[#1C1917] truncate">{v.label}</p>
-                          <p className="font-mono text-[10px] text-[#78716C]">
-                            {v.sku} • Cost ₹{v.costPriceInr}
-                          </p>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          <input
+                            required
+                            type="text"
+                            value={editVarLabel}
+                            onChange={(e) => setEditVarLabel(e.target.value)}
+                            placeholder="Label"
+                            className="rounded-lg border border-[#D6CFC4] bg-white px-2 py-1"
+                          />
+                          <input
+                            required
+                            type="number"
+                            min={1}
+                            value={editVarPrice}
+                            onChange={(e) => setEditVarPrice(e.target.value)}
+                            title="Sell Price INR"
+                            className="rounded-lg border border-[#D6CFC4] bg-white px-2 py-1"
+                          />
+                          <input
+                            required
+                            type="number"
+                            min={1}
+                            value={editVarCost}
+                            onChange={(e) => setEditVarCost(e.target.value)}
+                            title="Cost INR"
+                            className="rounded-lg border border-[#D6CFC4] bg-white px-2 py-1"
+                          />
+                        </div>
+                        <div className="flex gap-2">
+                          <button
+                            type="submit"
+                            className="rounded-full bg-[#1C1917] px-3 py-1 text-[11px] font-semibold text-white cursor-pointer"
+                          >
+                            Save SKU
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingVariantId(null)}
+                            className="text-[11px] text-[#57534E] cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div
+                        key={v.id}
+                        className="flex items-center justify-between rounded-xl border border-[#EFE9DF] bg-[#FAF7F2] px-3 py-2 text-xs"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span
+                            className="h-4 w-4 rounded-full border border-black/15 shrink-0"
+                            style={{ backgroundColor: v.colorHex }}
+                          />
+                          <div className="truncate">
+                            <p className="font-semibold text-[#1C1917] truncate">{v.label}</p>
+                            <p className="font-mono text-[10px] text-[#78716C]">
+                              {v.sku} • Cost ₹{v.costPriceInr}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="font-mono font-bold text-[#1C1917]">₹{v.priceInr}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleStartEditVariant(v)}
+                            title="Edit SKU & Price"
+                            className="rounded-full p-1 text-[#57534E] hover:text-[#C2410C] cursor-pointer"
+                          >
+                            <Pencil className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleVariantStock(product.id, v.id, !v.inStock)}
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold cursor-pointer ${
+                              v.inStock
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-red-100 text-red-700"
+                            }`}
+                          >
+                            {v.inStock ? "In Stock" : "Out"}
+                          </button>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-mono font-bold text-[#1C1917]">₹{v.priceInr}</span>
-                        <button
-                          type="button"
-                          onClick={() => handleToggleVariantStock(product.id, v.id, !v.inStock)}
-                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold cursor-pointer ${
-                            v.inStock
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-red-100 text-red-700"
-                          }`}
-                        >
-                          {v.inStock ? "In Stock" : "Out"}
-                        </button>
-                      </div>
-                    </div>
-                  ))}
+                    )
+                  )}
                 </div>
               </div>
             ))}

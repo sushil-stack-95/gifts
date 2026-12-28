@@ -25,11 +25,13 @@ export async function PATCH(
     description?: string;
     category?: string;
     printMethod?: string;
+    supplier?: string;
     basePriceInr?: number;
     active?: boolean;
     featured?: boolean;
     variantUpdate?: {
       id: string;
+      sku?: string;
       priceInr?: number;
       costPriceInr?: number;
       inStock?: boolean;
@@ -48,9 +50,19 @@ export async function PATCH(
 
   if (body.variantUpdate) {
     const v = body.variantUpdate;
+    const nextSku = typeof v.sku === "string" ? v.sku.trim() : undefined;
+    if (nextSku) {
+      const conflict = await prisma.productVariant.findFirst({
+        where: { sku: nextSku, id: { not: v.id } },
+      });
+      if (conflict) {
+        return NextResponse.json({ error: `SKU ${nextSku} already exists.` }, { status: 409 });
+      }
+    }
     await prisma.productVariant.update({
       where: { id: v.id },
       data: {
+        ...(nextSku ? { sku: nextSku } : {}),
         ...(typeof v.priceInr === "number" ? { priceInr: Math.max(1, Math.round(v.priceInr)) } : {}),
         ...(typeof v.costPriceInr === "number"
           ? { costPriceInr: Math.max(1, Math.round(v.costPriceInr)) }
@@ -102,6 +114,9 @@ export async function PATCH(
       ...(typeof body.category === "string" ? { category: body.category.toUpperCase() } : {}),
       ...(typeof body.printMethod === "string"
         ? { printMethod: body.printMethod.toUpperCase() }
+        : {}),
+      ...(typeof body.supplier === "string"
+        ? { supplier: body.supplier.toUpperCase() === "QIKINK" ? "QIKINK" : "MERCH_FACTORY" }
         : {}),
       ...(typeof body.basePriceInr === "number"
         ? { basePriceInr: Math.max(1, Math.round(body.basePriceInr)) }
