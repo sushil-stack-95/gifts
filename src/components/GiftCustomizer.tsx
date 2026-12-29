@@ -1092,64 +1092,7 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
               >
                 {savingToCart ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
-                ) : isHoodie ? (
-                <div className="relative flex items-center justify-center">
-                  <svg viewBox="0 0 320 310" className="w-76 h-76 drop-shadow-md">
-                    {/* Hood */}
-                    <path
-                      d="M112 42 Q160 8 208 42 L195 62 Q160 44 125 62 Z"
-                      fill={selectedVariant?.colorHex || "#1E293B"}
-                      stroke="#D6CFC4"
-                      strokeWidth="2.5"
-                    />
-                    {/* Hoodie Body + Long Sleeves */}
-                    <path
-                      d="M95 54 L125 46 Q160 66 195 46 L225 54 L292 175 L258 192 L225 112 L225 276 L95 276 L95 112 L62 192 L28 175 Z"
-                      fill={selectedVariant?.colorHex || "#1E293B"}
-                      stroke="#D6CFC4"
-                      strokeWidth="2.5"
-                      strokeLinejoin="round"
-                    />
-                    {/* Kangaroo Pocket */}
-                    <path
-                      d="M116 218 L204 218 L214 260 L106 260 Z"
-                      fill="none"
-                      stroke="#D6CFC4"
-                      strokeOpacity="0.45"
-                      strokeWidth="2"
-                    />
-                  </svg>
-                  <div className="absolute inset-0 flex items-center justify-center pb-8">
-                    <div className="w-32 h-36 rounded-lg border border-dashed border-[#C2410C]/80 bg-white/10 backdrop-blur-[1px] p-2 flex flex-col items-center justify-center text-center overflow-hidden">
-                      {photoUrl && (
-                        <div className={`mb-1.5 h-16 w-16 overflow-hidden border border-white/25 ${cropClass}`}>
-                          <NextImage
-                            src={photoUrl}
-                            alt="Hoodie print preview"
-                            width={64}
-                            height={64}
-                            unoptimized
-                            className="h-full w-full object-cover transition-transform"
-                            style={{ transform: `scale(${photoZoom})` }}
-                          />
-                        </div>
-                      )}
-                      <p
-                        className="text-xs font-bold leading-tight truncate max-w-full"
-                        style={{ fontFamily, color: textColor }}
-                      >
-                        {customName || "Your Name"}
-                      </p>
-                      <p
-                        className="mt-0.5 text-[10px] leading-tight line-clamp-2"
-                        style={{ fontFamily, color: textColor }}
-                      >
-                        {quote}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              ) : (
+                ) : (
                   <ShoppingBag className="h-4 w-4" />
                 )}
                 Add to Cart
