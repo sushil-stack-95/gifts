@@ -11,6 +11,9 @@ export default function robots(): MetadataRoute.Robots {
           "/",
           "/catalog",
           "/deals",
+          "/gifts-under-299",
+          "/gifts-under-499",
+          "/gifts-under-999",
           "/affiliates",
           "/occasions/",
           "/gifts/",
@@ -24,6 +27,7 @@ export default function robots(): MetadataRoute.Robots {
           "/opengraph-image",
           "/sitemap.xml",
           "/sitemap-gifts.xml",
+          "/merchant-feed.xml",
         ],
         disallow: [
           "/api/",

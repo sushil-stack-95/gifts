@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { prisma } from "@/lib/prisma";
 import { ensureCatalogSeeded } from "@/lib/catalog-sync";
-import { OCCASION_PAGES, getSiteUrl } from "@/lib/seo-data";
+import { BUDGET_PAGES, OCCASION_PAGES, getSiteUrl } from "@/lib/seo-data";
 import { ProductCard } from "@/components/ProductCard";
 
 export const metadata: Metadata = {
@@ -91,6 +91,15 @@ export default function CatalogPage() {
               className="rounded-full border border-[#D6CFC4] bg-white px-4 py-2 text-xs font-semibold text-[#1C1917] hover:border-[#C2410C] hover:text-[#C2410C] transition-colors"
             >
               {occ.title}
+            </Link>
+          ))}
+          {Object.values(BUDGET_PAGES).map((b) => (
+            <Link
+              key={b.slug}
+              href={`/${b.slug}`}
+              className="rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-4 py-2 text-xs font-semibold text-[#C2410C] hover:bg-[#C2410C] hover:text-white transition-colors"
+            >
+              {b.title}
             </Link>
           ))}
         </div>

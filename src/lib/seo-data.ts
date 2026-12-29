@@ -264,4 +264,191 @@ export const GIFT_GUIDES: GiftGuideArticle[] = [
     ctaSlug: "/occasions/festival",
     ctaLabel: "Browse Festive Gifts",
   },
+  {
+    slug: "best-gifts-under-500-rupees-india",
+    title: "15+ Best Personalized Gifts & Branded Finds Under ₹499 in India",
+    metaDescription:
+      "Shop personalized 11oz photo mugs, fragrance sets, skincare kits, and birthday surprises under ₹499 across India with live preview and courier tracking.",
+    categoryLabel: "Budget Picks",
+    readTime: "4 min read",
+    publishedAt: "2026-12-27",
+    excerpt:
+      "Thoughtful gifting does not need a massive budget—combine 300 DPI customized mugs under ₹299 with curated Myntra and storewide steals under ₹499.",
+    sections: [
+      {
+        heading: "1. Personalized 11oz Photo Mugs Starting Under ₹299",
+        body: "Custom ceramic mugs remain India's highest-value birthday and farewell gift because they deliver daily utility alongside personal photos, names, and custom greeting cards.",
+      },
+      {
+        heading: "2. Partner Store Beauty & Grooming Combos Under ₹499",
+        body: "Paired with curated deals from top Indian stores on perfume gift sets, coffee body butters, and tripod selfie kits, you can build a multi-item gift hamper well under ₹499.",
+      },
+    ],
+    ctaSlug: "/gifts-under-499",
+    ctaLabel: "Shop Gifts Under ₹499",
+  },
+  {
+    slug: "return-gift-ideas-under-299-birthday-wedding-india",
+    title: "Return Gift Ideas Under ₹299 for Birthdays, Weddings & Baby Showers",
+    metaDescription:
+      "Discover memorable return gifts under ₹299 in India—custom printed mugs, travel selfie sticks, body care minis, and bulk discounts for 25+ guests.",
+    categoryLabel: "Return Gifts",
+    readTime: "3 min read",
+    publishedAt: "2026-12-27",
+    excerpt:
+      "Upgrade party return favors from disposable plastic trinkets to personalized keepsakes and verified brand minis under ₹299.",
+    sections: [
+      {
+        heading: "Order Individual or Bulk Batches Effortlessly",
+        body: "Whether ordering 10 personalized mugs for a family celebration or 25+ hampers via Corporate & Event Bulk Review, Vibears Gifts matches consistent 300 DPI quality with GST-inclusive courier quotes.",
+      },
+      {
+        heading: "Mix Custom Keepsakes with Curated Partner Steals",
+        body: "Explore our Under ₹299 collection combining customizable gifts with daily high-discount partner store deals.",
+      },
+    ],
+    ctaSlug: "/gifts-under-299",
+    ctaLabel: "Explore Picks Under ₹299",
+  },
+  {
+    slug: "best-cashback-credit-cards-flipkart-myntra-shopping-india",
+    title: "Best Cashback & Reward Credit Cards for Flipkart, Myntra & Gift Shopping (2026)",
+    metaDescription:
+      "Compare Axis Flipkart, HDFC Pixel Play, Yes Bank Pop-Club, HSBC Platinum, and lifetime-free Rupay cards to maximize cashback on Indian online shopping.",
+    categoryLabel: "Smart Savings",
+    readTime: "5 min read",
+    publishedAt: "2026-12-28",
+    excerpt:
+      "Save an extra 5% to lifetime-free reward points whenever you shop festive sales on Flipkart, Myntra, and partner gift stores.",
+    sections: [
+      {
+        heading: "Stack Storewide Sales with Cashback Cards",
+        body: "Combining 50–80% sale offers on Myntra and Flipkart with dedicated cashback credit cards like Axis Flipkart or all-digital HDFC Pixel Play multiplies overall festive savings.",
+      },
+      {
+        heading: "Lifetime-Free UPI & Everyday Cards",
+        body: "Cards with zero joining fees like DCB Novio and Axis Neo RuPay earn everyday reward points across UPI merchant scans and dining without annual fee stress.",
+      },
+    ],
+    ctaSlug: "/deals",
+    ctaLabel: "View Top Card & Store Offers",
+  },
+  {
+    slug: "valentine-anniversary-personalized-gift-guide-india",
+    title: "Valentine's Day & Anniversary Personalized Gift Ideas Couples Actually Love",
+    metaDescription:
+      "Create personalized couple photo mugs, matched cotton T-shirts, jewellery deals, and walnut engraved plaques delivered pan-India.",
+    categoryLabel: "Couple & Romance",
+    readTime: "4 min read",
+    publishedAt: "2026-12-28",
+    excerpt:
+      "Move beyond last-minute chocolates with custom name-and-date apparel, twin coffee mugs, and luxury perfume hampers.",
+    sections: [
+      {
+        heading: "Pair a Custom Printed Keepsake with Fine Jewellery or Fragrance",
+        body: "Customize a matched mug duo or 180 GSM couple tee inside our studio, then complement it with deeply discounted fine jewellery and EDP gift sets on our Partner Deals page.",
+      },
+    ],
+    ctaSlug: "/occasions/couple",
+    ctaLabel: "Customize Couple Gifts",
+  },
 ];
+
+export interface BudgetSeoConfig {
+  slug: "gifts-under-299" | "gifts-under-499" | "gifts-under-999";
+  maxPriceInr: number;
+  title: string;
+  metaTitle: string;
+  metaDescription: string;
+  headline: string;
+  subheadline: string;
+  keywords: string[];
+  faqs: Array<{ question: string; answer: string }>;
+}
+
+export const BUDGET_PAGES: Record<string, BudgetSeoConfig> = {
+  "gifts-under-299": {
+    slug: "gifts-under-299",
+    maxPriceInr: 299,
+    title: "Gifts Under ₹299",
+    metaTitle: "Best Gifts Under ₹299 in India — Custom Mugs & Deals | Vibears Gifts",
+    metaDescription:
+      "Shop customized 300 DPI mugs and curated Flipkart & Myntra gift deals under ₹299 in India with pan-India delivery and instant offers.",
+    headline: "Thoughtful Custom Gifts & Brand Steals Under ₹299",
+    subheadline:
+      "Auto-curated personalized gifts and verified partner store deals priced at ₹299 or less — ideal for return favors, Secret Santa, and quick surprises.",
+    keywords: [
+      "gifts under 299 india",
+      "birthday return gifts under 300",
+      "custom photo mug under 299",
+    ],
+    faqs: [
+      {
+        question: "Are personalized gifts really available under ₹299?",
+        answer:
+          "Yes! Our classic white 11oz sublimation ceramic mug starts below ₹299 alongside curated beauty, self-care, and gadget partner deals under ₹299.",
+      },
+      {
+        question: "Can I add a custom gift message under ₹299?",
+        answer:
+          "Every customizable product includes live text & photo personalization inside our 300 DPI studio before checkout.",
+      },
+    ],
+  },
+  "gifts-under-499": {
+    slug: "gifts-under-499",
+    maxPriceInr: 499,
+    title: "Gifts Under ₹499",
+    metaTitle: "Best Personalized Gifts Under ₹499 in India | Vibears Gifts",
+    metaDescription:
+      "Discover the best personalized mugs, cotton tees, perfume sets, and birthday gifts under ₹499 in India with live preview & fast courier delivery.",
+    headline: "Most-Loved Custom Gifts & Partner Deals Under ₹499",
+    subheadline:
+      "Every custom gift product and verified Flipkart/Myntra partner find priced at ₹499 or below, updated automatically from our catalog.",
+    keywords: [
+      "best gifts under 500 india",
+      "personalized gifts under 499",
+      "birthday gifts under 500 for friends",
+    ],
+    faqs: [
+      {
+        question: "How quickly do gifts under ₹499 ship across India?",
+        answer:
+          "Choose air or surface courier partners at checkout after checking live GST-inclusive rates and ETA for your 6-digit Indian pincode.",
+      },
+      {
+        question: "Do partner store deals under ₹499 open on the merchant store?",
+        answer:
+          "Yes, clicking Buy / Grab Offer on a Partner Deal redirects cleanly to Flipkart, Myntra, or the partner brand store checkout.",
+      },
+    ],
+  },
+  "gifts-under-999": {
+    slug: "gifts-under-999",
+    maxPriceInr: 999,
+    title: "Gifts Under ₹999",
+    metaTitle: "Premium Custom Gifts & Hampers Under ₹999 India | Vibears Gifts",
+    metaDescription:
+      "Shop custom 180 GSM apparel, engraved plaques, wellness gadgets, and festive hampers under ₹999 across India with 3-point QC protection.",
+    headline: "Signature Personalized Gifts & Gadgets Under ₹999",
+    subheadline:
+      "From laser-engraved desk plaques and customized apparel to wellness massage guns and luxury perfume gift sets under ₹999.",
+    keywords: [
+      "gifts under 999 india",
+      "anniversary gifts under 1000",
+      "personalized couple gifts under 999",
+    ],
+    faqs: [
+      {
+        question: "Is Cash on Delivery available for gifts under ₹999?",
+        answer:
+          "Yes! Select COD in the cart and verify your phone number via 4-digit OTP to place your customized gift order.",
+      },
+      {
+        question: "Are all custom prints checked before shipping?",
+        answer:
+          "Yes, every customized item passes our 3-Point Quality Check inspecting print alignment, color richness, and protective packaging.",
+      },
+    ],
+  },
+};

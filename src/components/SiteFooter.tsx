@@ -82,6 +82,15 @@ export function SiteFooter() {
               <Link href="/deals" className="hover:text-[#C2410C]">
                 Partner Deals (Flipkart &amp; Amazon)
               </Link>
+              <Link href="/gifts-under-299" className="hover:text-[#C2410C]">
+                Gifts Under ₹299
+              </Link>
+              <Link href="/gifts-under-499" className="hover:text-[#C2410C]">
+                Gifts Under ₹499
+              </Link>
+              <Link href="/gifts-under-999" className="hover:text-[#C2410C]">
+                Gifts Under ₹999
+              </Link>
               <Link href="/about" className="hover:text-[#C2410C]">
                 About Vibears Gifts
               </Link>

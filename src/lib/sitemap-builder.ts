@@ -3,7 +3,7 @@ import type { MetadataRoute } from "next";
 import { prisma } from "@/lib/prisma";
 import { ensureCatalogSeeded } from "@/lib/catalog-sync";
 import { ensurePartnerDealsSeeded } from "@/lib/partner-deals-seed";
-import { GIFT_GUIDES, OCCASION_PAGES, getSiteUrl } from "@/lib/seo-data";
+import { BUDGET_PAGES, GIFT_GUIDES, OCCASION_PAGES, getSiteUrl } from "@/lib/seo-data";
 
 function maxDate(dates: Date[], fallback: Date): Date {
   if (dates.length === 0) return fallback;
@@ -71,6 +71,13 @@ export async function buildSitemapEntries(): Promise<MetadataRoute.Sitemap> {
     { url: `${siteUrl}/contact`, lastModified: evergreenDate, changeFrequency: "monthly", priority: 0.6 },
   ];
 
+  const budgetRoutes: MetadataRoute.Sitemap = Object.values(BUDGET_PAGES).map((b) => ({
+    url: `${siteUrl}/${b.slug}`,
+    lastModified: maxDate([latestProductAt, latestDealAt], evergreenDate),
+    changeFrequency: "daily",
+    priority: 0.9,
+  }));
+
   const occasionRoutes: MetadataRoute.Sitemap = Object.values(OCCASION_PAGES).map((occ) => ({
     url: `${siteUrl}/occasions/${occ.slug}`,
     lastModified: latestProductAt,
@@ -93,7 +100,13 @@ export async function buildSitemapEntries(): Promise<MetadataRoute.Sitemap> {
   }));
 
   const deduped = new Map<string, MetadataRoute.Sitemap[number]>();
-  for (const entry of [...staticRoutes, ...occasionRoutes, ...productRoutes, ...blogRoutes]) {
+  for (const entry of [
+    ...staticRoutes,
+    ...budgetRoutes,
+    ...occasionRoutes,
+    ...productRoutes,
+    ...blogRoutes,
+  ]) {
     if (!deduped.has(entry.url)) {
       deduped.set(entry.url, entry);
     }

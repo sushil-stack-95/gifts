@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 import { Flame } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { ensurePartnerDealsSeeded } from "@/lib/partner-deals-seed";
 import { PartnerDealsShowcase } from "@/components/PartnerDealsShowcase";
+import { LeadCaptureBanner } from "@/components/LeadCaptureBanner";
 
 export const metadata: Metadata = {
   title: "Curated Partner Gift Deals — Flipkart, Amazon, Myntra & AJIO Picks",
@@ -50,6 +52,26 @@ export default function DealsPage() {
           Verified gift picks across Flipkart, Amazon, Myntra, and AJIO alongside our custom 300 DPI
           personalized studio. Clicking a deal opens the partner store checkout directly.
         </p>
+        <div className="flex flex-wrap gap-2 pt-1">
+          <Link
+            href="/gifts-under-299"
+            className="rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-4 py-1.5 text-xs font-semibold text-[#C2410C] hover:bg-[#C2410C] hover:text-white transition-colors"
+          >
+            Gifts Under ₹299
+          </Link>
+          <Link
+            href="/gifts-under-499"
+            className="rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-4 py-1.5 text-xs font-semibold text-[#C2410C] hover:bg-[#C2410C] hover:text-white transition-colors"
+          >
+            Gifts Under ₹499
+          </Link>
+          <Link
+            href="/gifts-under-999"
+            className="rounded-full border border-[#FED7AA] bg-[#FFF7ED] px-4 py-1.5 text-xs font-semibold text-[#C2410C] hover:bg-[#C2410C] hover:text-white transition-colors"
+          >
+            Gifts Under ₹999
+          </Link>
+        </div>
       </div>
 
       <Suspense
@@ -61,6 +83,8 @@ export default function DealsPage() {
       >
         <DealsLoader />
       </Suspense>
+
+      <LeadCaptureBanner sourcePage="/deals" />
     </div>
   );
 }

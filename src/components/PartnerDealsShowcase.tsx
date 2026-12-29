@@ -2,8 +2,9 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import { ExternalLink, Flame, ShoppingBag, Sparkles, Tag } from "lucide-react";
+import { Check, Copy, ExternalLink, Flame, Share2, ShoppingBag, Sparkles, Tag } from "lucide-react";
 import { calcDealDiscountPercent } from "@/lib/partner-deals";
+import { trackEvent } from "@/lib/analytics";
 
 export interface PublicPartnerDeal {
   id: string;
@@ -30,6 +31,17 @@ const MERCHANT_STYLE: Record<string, string> = {
   "Credit Cards": "bg-indigo-50 text-indigo-800 border-indigo-200",
 };
 
+function formatDealShareText(deal: PublicPartnerDeal, origin: string): string {
+  const link = `${origin}/go/${encodeURIComponent(deal.slug)}`;
+  const priceLine =
+    deal.offerPriceInr > 0
+      ? ` @ Rs.${deal.offerPriceInr}${deal.mrpInr ? ` (MRP Rs.${deal.mrpInr})` : ""}`
+      : deal.badgeText
+        ? ` — ${deal.badgeText}`
+        : "";
+  return `🔥 ${deal.title}${priceLine} on ${deal.merchant}\n👉 Grab Deal: ${link}`;
+}
+
 export function PartnerDealsShowcase({
   deals,
   compact = false,
@@ -40,6 +52,7 @@ export function PartnerDealsShowcase({
   showFilters?: boolean;
 }) {
   const [selectedMerchant, setSelectedMerchant] = useState<string>("ALL");
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const merchantOptions = useMemo(() => {
     const unique = Array.from(new Set(deals.map((d) => d.merchant)));
@@ -50,6 +63,27 @@ export function PartnerDealsShowcase({
     if (selectedMerchant === "ALL") return deals;
     return deals.filter((d) => d.merchant.toLowerCase() === selectedMerchant.toLowerCase());
   }, [deals, selectedMerchant]);
+
+  const handleCopyDeal = async (deal: PublicPartnerDeal) => {
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "https://gifts.vibears.in";
+    const text = formatDealShareText(deal, origin);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(deal.id);
+      window.setTimeout(() => setCopiedId(null), 1600);
+    } catch {
+      // Ignore clipboard permission errors
+    }
+  };
+
+  const handleShareWhatsApp = (deal: PublicPartnerDeal) => {
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "https://gifts.vibears.in";
+    const text = formatDealShareText(deal, origin);
+    trackEvent("share_gift", { dealSlug: deal.slug, merchant: deal.merchant, channel: "whatsapp" });
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+  };
 
   if (deals.length === 0) {
     if (compact) return null;
@@ -162,38 +196,72 @@ export function PartnerDealsShowcase({
                 </div>
               </div>
 
-              <div className="border-t border-[#F2ECE3] px-5 py-4 flex items-center justify-between gap-3">
-                <div>
-                  {deal.offerPriceInr > 0 ? (
-                    <div className="flex items-baseline gap-2">
-                      <span className="font-serif text-xl font-bold text-[#1C1917]">
-                        ₹{deal.offerPriceInr}
+              <div className="border-t border-[#F2ECE3] px-5 py-4 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    {deal.offerPriceInr > 0 ? (
+                      <div className="flex items-baseline gap-2">
+                        <span className="font-serif text-xl font-bold text-[#1C1917]">
+                          ₹{deal.offerPriceInr}
+                        </span>
+                        {deal.mrpInr && deal.mrpInr > deal.offerPriceInr && (
+                          <span className="text-xs text-[#78716C] line-through">₹{deal.mrpInr}</span>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="font-serif text-base font-bold text-[#059669]">
+                        {deal.badgeText || "Exclusive Offer"}
                       </span>
-                      {deal.mrpInr && deal.mrpInr > deal.offerPriceInr && (
-                        <span className="text-xs text-[#78716C] line-through">₹{deal.mrpInr}</span>
-                      )}
-                    </div>
-                  ) : (
-                    <span className="font-serif text-base font-bold text-[#059669]">
-                      {deal.badgeText || "Exclusive Offer"}
-                    </span>
-                  )}
-                  <p className="text-[10px] text-[#78716C]">Verified Partner Link</p>
+                    )}
+                    <p className="text-[10px] text-[#78716C]">Verified Partner Link</p>
+                  </div>
+
+                  <a
+                    href={`/go/${encodeURIComponent(deal.slug)}`}
+                    target="_blank"
+                    rel="noopener noreferrer sponsored"
+                    onClick={() =>
+                      trackEvent("deal_click", {
+                        dealSlug: deal.slug,
+                        merchant: deal.merchant,
+                        value: deal.offerPriceInr,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#C2410C] px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-[#9A3412] transition-colors shrink-0"
+                  >
+                    {isCardDeal
+                      ? "Apply Now"
+                      : deal.offerPriceInr > 0
+                        ? `Buy on ${deal.merchant}`
+                        : "Grab Offer"}
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
                 </div>
 
-                <a
-                  href={`/go/${encodeURIComponent(deal.slug)}`}
-                  target="_blank"
-                  rel="noopener noreferrer sponsored"
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#C2410C] px-4 py-2.5 text-xs font-semibold text-white shadow-xs hover:bg-[#9A3412] transition-colors shrink-0"
-                >
-                  {isCardDeal
-                    ? "Apply Now"
-                    : deal.offerPriceInr > 0
-                      ? `Buy on ${deal.merchant}`
-                      : "Grab Offer"}
-                  <ExternalLink className="h-3.5 w-3.5" />
-                </a>
+                <div className="flex items-center gap-2 pt-1 border-t border-[#F7F3EC]">
+                  <button
+                    type="button"
+                    onClick={() => handleShareWhatsApp(deal)}
+                    className="flex-1 inline-flex items-center justify-center gap-1 rounded-full border border-emerald-200 bg-emerald-50/70 py-1.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                  >
+                    <Share2 className="h-3 w-3" /> Share on WhatsApp
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyDeal(deal)}
+                    className="inline-flex items-center justify-center gap-1 rounded-full border border-[#E7E0D6] bg-[#FAF7F2] px-3 py-1.5 text-[11px] font-semibold text-[#57534E] hover:border-[#C2410C] cursor-pointer"
+                  >
+                    {copiedId === deal.id ? (
+                      <>
+                        <Check className="h-3 w-3 text-emerald-600" /> Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" /> Copy
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </article>
           );

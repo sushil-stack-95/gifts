@@ -7,6 +7,7 @@ import { ensureCatalogSeeded } from "@/lib/catalog-sync";
 import { ensurePartnerDealsSeeded } from "@/lib/partner-deals-seed";
 import { HomeCatalog } from "@/components/HomeCatalog";
 import { PartnerDealsShowcase } from "@/components/PartnerDealsShowcase";
+import { LeadCaptureBanner } from "@/components/LeadCaptureBanner";
 
 export const metadata: Metadata = {
   title: "Vibears Gifts — Custom Gifts & 300 DPI Personalized Gifting India",
@@ -72,6 +73,9 @@ async function CatalogLoader() {
           <PartnerDealsShowcase deals={partnerDeals} compact showFilters={false} />
         </section>
       )}
+      <div className="mx-auto max-w-7xl px-4 pb-16 sm:px-6 lg:px-8">
+        <LeadCaptureBanner sourcePage="/" />
+      </div>
     </>
   );
 }

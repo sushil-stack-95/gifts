@@ -5,6 +5,7 @@ import NextImage from "next/image";
 import Link from "next/link";
 import {
   AlertTriangle,
+  BellRing,
   CheckCircle2,
   Copy,
   Download,
@@ -199,6 +200,15 @@ interface AdminPartnerDeal {
   createdAt: string;
 }
 
+interface AdminSubscriberLead {
+  id: string;
+  contact: string;
+  channel: string;
+  interest: string;
+  sourcePage: string | null;
+  createdAt: string;
+}
+
 interface OverviewResponse {
   summary: {
     totalRevenueInr: number;
@@ -226,6 +236,7 @@ interface OverviewResponse {
   webhooks: AdminWebhook[];
   affiliates?: AdminAffiliate[];
   partnerDeals?: AdminPartnerDeal[];
+  leads?: AdminSubscriberLead[];
 }
 
 const PRINT_PRESETS: Record<string, { width: number; height: number; dpi: number }> = {
@@ -248,7 +259,7 @@ export function AdminDashboardClient({
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<
-    "products" | "orders" | "returns" | "deals" | "affiliates" | "webhooks"
+    "products" | "orders" | "returns" | "deals" | "affiliates" | "leads" | "webhooks"
   >("products");
 
   const [orderFilter, setOrderFilter] = useState<string>("ALL");
@@ -1104,6 +1115,45 @@ export function AdminDashboardClient({
     return matchesFilter && matchesQuery;
   });
 
+  const handleCopyDealDigest = async () => {
+    const siteUrl = data?.configStatus.siteUrl || "https://gifts.vibears.in";
+    const activeDeals = (data?.partnerDeals || []).filter((d) => d.active).slice(0, 6);
+    if (activeDeals.length === 0) {
+      showBanner("No active EarnKaro deals to copy yet.");
+      return;
+    }
+    const lines = activeDeals.map((d, i) => {
+      const tag =
+        d.offerPriceInr > 0
+          ? `@ ₹${d.offerPriceInr}${d.mrpInr ? ` (MRP ₹${d.mrpInr})` : ""}`
+          : d.badgeText || "Top Offer";
+      return `${i + 1}. ${d.title} ${tag}\n👉 ${siteUrl}/go/${d.slug}`;
+    });
+    const digest = `🔥 Today's Top Gift & Shopping Deals on Vibears Gifts:\n\n${lines.join("\n\n")}\n\n✨ All Deals: ${siteUrl}/deals`;
+    try {
+      await navigator.clipboard.writeText(digest);
+      showBanner("Copied ready-to-post WhatsApp/Telegram daily deals digest!");
+    } catch {
+      showBanner("Digest prepared in console.");
+    }
+  };
+
+  const handleCopyWhatsAppLeads = async () => {
+    const numbers = (data?.leads || [])
+      .filter((l) => l.channel === "WHATSAPP")
+      .map((l) => l.contact);
+    if (numbers.length === 0) {
+      showBanner("No WhatsApp subscribers yet.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(numbers.join(", "));
+      showBanner(`Copied ${numbers.length} WhatsApp numbers.`);
+    } catch {
+      showBanner("Copy failed.");
+    }
+  };
+
   const hasFailedOrders = (data?.orders || []).some((o) => o.status === "FULFILLMENT_FAILED");
 
   return (
@@ -1242,6 +1292,7 @@ export function AdminDashboardClient({
           { id: "orders", label: `Orders (${data?.orders.length || 0})`, icon: Package },
           { id: "returns", label: `Damage Claims (${data?.returns.length || 0})`, icon: AlertTriangle },
           { id: "affiliates", label: `Creator Affiliates (${data?.affiliates?.length || 0})`, icon: Users },
+          { id: "leads", label: `Growth & Leads (${data?.leads?.length || 0})`, icon: BellRing },
           { id: "webhooks", label: `Webhooks & Health (${data?.webhooks.length || 0})`, icon: Webhook },
         ].map((tab) => {
           const Icon = tab.icon;
@@ -2887,6 +2938,100 @@ export function AdminDashboardClient({
                       </button>
                     </form>
                   )}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 6: GROWTH, SUBSCRIBER LEADS & TRAFFIC AUTOMATIONS */}
+      {activeTab === "leads" && (
+        <div className="space-y-6">
+          <div className="rounded-3xl border border-[#E7E0D6] bg-white p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-serif text-xl font-bold text-[#1C1917]">
+                  Traffic Automation &amp; Subscriber Leads
+                </h2>
+                <p className="text-xs text-[#57534E]">
+                  Auto-captured WhatsApp &amp; Email deal subscribers plus 1-click channel broadcast
+                  digest and Google Shopping feed links.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyDealDigest}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#C2410C] px-4 py-2 text-xs font-semibold text-white hover:bg-[#9A3412] cursor-pointer"
+                >
+                  <Copy className="h-3.5 w-3.5" /> Copy Top 6 Deals WhatsApp Post
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyWhatsAppLeads}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#D6CFC4] bg-[#FAF7F2] px-4 py-2 text-xs font-semibold text-[#1C1917] hover:border-[#C2410C] cursor-pointer"
+                >
+                  <Copy className="h-3.5 w-3.5" /> Copy WhatsApp List
+                </button>
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-4 text-xs">
+              <div className="rounded-2xl bg-[#FAF7F2] border border-[#E7E0D6] p-3.5">
+                <span className="text-[#78716C]">Google Merchant Feed</span>
+                <p className="mt-1 font-mono font-semibold text-[#1C1917]">/merchant-feed.xml</p>
+              </div>
+              <div className="rounded-2xl bg-[#FAF7F2] border border-[#E7E0D6] p-3.5">
+                <span className="text-[#78716C]">Search Console Sitemap</span>
+                <p className="mt-1 font-mono font-semibold text-[#1C1917]">/sitemap-gifts.xml</p>
+              </div>
+              <div className="rounded-2xl bg-[#FAF7F2] border border-[#E7E0D6] p-3.5">
+                <span className="text-[#78716C]">Auto Budget SEO Pages</span>
+                <p className="mt-1 font-semibold text-[#1C1917]">Under ₹299 / ₹499 / ₹999</p>
+              </div>
+              <div className="rounded-2xl bg-[#FAF7F2] border border-[#E7E0D6] p-3.5">
+                <span className="text-[#78716C]">Captured Subscribers</span>
+                <p className="mt-1 font-serif text-lg font-bold text-[#C2410C]">
+                  {data?.leads?.length || 0}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            {(data?.leads || []).length === 0 ? (
+              <div className="rounded-2xl border border-[#E7E0D6] bg-white p-10 text-center text-sm text-[#78716C]">
+                No subscribers yet. Visitors can sign up from the Deal Alerts banner on Homepage,{" "}
+                <Link href="/deals" className="text-[#C2410C] font-semibold hover:underline">
+                  /deals
+                </Link>
+                , and Budget pages.
+              </div>
+            ) : (
+              (data?.leads || []).map((lead) => (
+                <div
+                  key={lead.id}
+                  className="rounded-2xl border border-[#E7E0D6] bg-white px-5 py-3.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 font-bold ${
+                        lead.channel === "WHATSAPP"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-blue-100 text-blue-800"
+                      }`}
+                    >
+                      {lead.channel}
+                    </span>
+                    <span className="font-mono font-semibold text-[#1C1917]">{lead.contact}</span>
+                    <span className="rounded-full bg-[#FAF7F2] border border-[#E7E0D6] px-2 py-0.5 text-[11px] text-[#57534E]">
+                      {lead.interest}
+                    </span>
+                  </div>
+                  <div className="text-[#78716C]">
+                    Page: {lead.sourcePage || "/"} • {new Date(lead.createdAt).toLocaleString()}
+                  </div>
                 </div>
               ))
             )}

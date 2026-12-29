@@ -12,6 +12,7 @@ import {
   ImagePlus,
   Loader2,
   MapPin,
+  Share2,
   ShoppingBag,
   Sparkles,
   Truck,
@@ -20,6 +21,7 @@ import {
 } from "lucide-react";
 import { CatalogProduct } from "@/components/HomeCatalog";
 import { GIFT_WRAP_PRICE_INR, useCart } from "@/lib/cart-context";
+import { trackEvent } from "@/lib/analytics";
 
 const FONT_OPTIONS = [
   { label: "Playfair Serif", value: "Georgia, serif" },
@@ -369,6 +371,13 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
         printReadySpec: `${product.printWidthPx}x${product.printHeightPx}@${product.printDpi}dpi`,
         printReadyExportUrl,
       },
+    });
+    trackEvent("add_to_cart", {
+      currency: "INR",
+      value: selectedVariant.priceInr * quantity,
+      item_id: selectedVariant.sku,
+      item_name: product.name,
+      quantity,
     });
     if (goToCart) {
       router.push("/cart");
@@ -1160,6 +1169,25 @@ export function GiftCustomizer({ product }: { product: CatalogProduct }) {
                 Added to cart with 300 DPI print file! Continue customizing or proceed to Cart.
               </p>
             )}
+
+            <button
+              type="button"
+              onClick={() => {
+                const origin =
+                  typeof window !== "undefined" ? window.location.origin : "https://gifts.vibears.in";
+                const text = `✨ Look at this custom ${product.name} I'm designing on Vibears Gifts ("${customName || "Personalized"}") — Rs.${selectedVariant?.priceInr || product.basePriceInr}!\n👉 Customize yours here: ${origin}/gifts/${product.slug}`;
+                trackEvent("share_gift", { slug: product.slug, channel: "whatsapp" });
+                window.open(
+                  `https://wa.me/?text=${encodeURIComponent(text)}`,
+                  "_blank",
+                  "noopener,noreferrer"
+                );
+              }}
+              className="flex w-full items-center justify-center gap-2 rounded-full border border-emerald-200 bg-emerald-50/70 px-5 py-2.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 transition-colors cursor-pointer"
+            >
+              <Share2 className="h-3.5 w-3.5" />
+              Ask a Friend / Share Design Preview on WhatsApp
+            </button>
           </div>
         </div>
       </div>

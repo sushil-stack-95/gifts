@@ -6,6 +6,7 @@ import { CartProvider } from "@/lib/cart-context";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { AffiliateTracker } from "@/components/AffiliateTracker";
+import { AnalyticsScripts } from "@/components/AnalyticsScripts";
 import { getSiteUrl } from "@/lib/seo-data";
 
 const playfair = Playfair_Display({
@@ -103,6 +104,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <main className="flex-1">{children}</main>
           <SiteFooter />
         </CartProvider>
+        <AnalyticsScripts />
       </body>
     </html>
   );
